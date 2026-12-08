@@ -1,0 +1,481 @@
+"""Gemini API structured JSON script generator with strict JP-comparison guard."""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any, List, Optional, Sequence, Tuple
+
+from google import genai
+from pydantic import ValidationError
+
+from config import Settings, load_settings
+from pipeline.models import NewsItem, ShortsScript
+
+logger = logging.getLogger(__name__)
+
+# Absolute prohibition: any Japan reference or Korea-vs-Japan comparative phrasing.
+FORBIDDEN_JAPAN_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+    ("日本との比較表現(日本では/日本と違って/日本と比べて等)", re.compile(r"日本(では|と違|と比|より|のよう|みたい|にはない|なら|だと|でも|と異|的|風|式|流|人|側)")),
+    ("「日本」への言及", re.compile(r"日本|にほん|ニホン|にっぽん|ニッポン")),
+    ("日韓/韓日比較表現", re.compile(r"日韓|韓日")),
+    ("自国・国内比較表現(我が国/国内では/こちらでは等)", re.compile(r"我が国|わが国|国内では|こちらでは|邦人|和製")),
+    ("English Japan reference", re.compile(r"\b(japan|japanese)\b", re.IGNORECASE)),
+)
+
+# Required prompt cues for 9:16 vertical cinematic background with clean bottom-right character slot
+_ASPECT_CUES = ("9:16", "vertical", "portrait")
+_BOTTOM_RIGHT_CUES = ("bottom-right", "bottom right", "lower-right", "lower right")
+_HANGUL_RE = re.compile(r"[가-힣]")
+_KST = timezone(timedelta(hours=9))
+
+
+# Forbidden wearables that force human neck/shoulders/torso/eyewear on the 1.5-head-tall marshmallow cube
+_PROPORTION_BREAKING_WEARABLE_RE = re.compile(
+    r"\b("
+    r"scarf|scarves|muffler|neckerchief|necktie|bowtie|"
+    r"coat|overcoat|trench|jacket|puffer|parka|cardigan|sweater|hoodie|pullover|"
+    r"pajamas?|pyjamas?|loungewear|vest|apron|t-shirt|tee\s+shirt|shirt|blouse|suit|"
+    r"pants|trousers|jeans|shorts|dress|skirt|"
+    r"crossbody|shoulder\s+bag|messenger\s+bag|strapped\s+(?:across|onto|around|over)|"
+    r"glasses|eyeglasses|sunglasses|goggles"
+    r")\b",
+    re.IGNORECASE,
+)
+_NEGATION_RE = re.compile(r"\b(no|without|never|not|zero)\b", re.IGNORECASE)
+
+
+def find_proportion_breaking_accessories(text: str) -> List[str]:
+    """Detect affirmative neck/shoulder/torso/eyewear items that deform the marshmallow cube's proportions."""
+    if not text:
+        return []
+    hits: List[str] = []
+    for match in _PROPORTION_BREAKING_WEARABLE_RE.finditer(text):
+        # Inspect the immediate preceding clause fragment to skip explicit prohibitions (e.g., "no coat or pants")
+        clause_start = max(
+            text.rfind(".", 0, match.start()),
+            text.rfind(",", 0, match.start()),
+            text.rfind(";", 0, match.start()),
+            text.rfind(":", 0, match.start()),
+            text.rfind("(", 0, match.start()),
+            text.rfind("\n", 0, match.start()),
+        )
+        prefix = text[max(clause_start + 1, match.start() - 48) : match.start()]
+        if _NEGATION_RE.search(prefix):
+            continue
+        token = match.group(0).lower()
+        if token not in hits:
+            hits.append(token)
+    return hits
+
+
+def get_korea_season_context(now: Optional[datetime] = None) -> str:
+    """Return a concise description of the current date & season in South Korea (KST)."""
+    dt = (now or datetime.now(_KST)).astimezone(_KST)
+    month = dt.month
+    if month in (12, 1, 2):
+        season = "Winter (cold Korean winter: ZERO-TORSO accessories ONLY—simple knit beanie perched on top of head, tiny winter boots or indoor slippers on black feet, hand-carried small tote bag or hot pack held in hand; NO scarves, NO coats, NO crossbody straps)"
+    elif month in (3, 4, 5):
+        season = "Spring (mild Korean spring: ZERO-TORSO accessories ONLY—simple cap perched on top of head, tiny sneakers on black feet, small canvas tote carried by handle in one hand; NO scarves, NO coats, NO straps)"
+    elif month in (6, 7, 8):
+        season = "Summer (warm/humid Korean summer: ZERO-TORSO accessories ONLY—unisex bucket hat perched on top of head, tiny sneakers/sandals on black feet, compact umbrella or tiny handheld fan held in hand; NO shirts, NO sunglasses)"
+    else:
+        season = "Autumn (crisp Korean autumn: ZERO-TORSO accessories ONLY—simple knit beanie or cap on top of head, tiny sneakers/boots on black feet, small tote bag or warm drink held in hand; NO scarves, NO coats, NO straps)"
+    return f"{dt.strftime('%Y-%m-%d')} (Month {month}, {season})"
+
+SYSTEM_INSTRUCTION = """You are the head writer for a Japanese YouTube Shorts channel that documents Korean everyday culture, public manners, and lifestyle trends in a crisp, articulate "news / scientific observation report" style (ニュース・観察レポート調), and concludes each video by teaching ONE practical Korean expression related to the topic (leading into a '+1 LEVEL' ending).
+
+Follow EVERY rule below with zero exceptions:
+0. SINGLE-TOPIC FOCUS (CRITICAL — NO MULTI-TOPIC MASHUPS):
+   - Even if the source RSS article is a round-up or listicle mentioning multiple items (e.g., "10가지 생활문화… 무료 반찬부터 새벽배송까지"), you MUST select **EXACTLY ONE** single specific cultural phenomenon to cover for the entire Short.
+   - 100% of `title`, `narration_ja`, `subtitles`, `korean_expression`, and ALL 3 acts of `video_story_acts` MUST stay laser-focused on that ONE phenomenon. NEVER mix two unrelated topics (such as dawn delivery at home + restaurant side dishes) in the same video.
+1. TONE & HERO TITLE:
+   - `title`: Punchy, memorable Japanese headline ideal for 2 big bold lines at the top of the video (12–24 characters, e.g., 「韓国入国審査の超効率アルゴリズム」「韓国カフェの荷物席確保ルール」). No hype clickbait, no exclamation marks.
+   - `narration_ja`: Crisp, objective news-anchor / observational report Japanese (e.g., 「観察記録。韓国の〜」「〜という行動が確認されている」「〜が一般的である」). No greetings ("こんにちは！", "チャンネル登録してね"), no exclamation marks (`!` or `！`).
+2. LENGTH & CLOSING KOREAN LESSON:
+   - `narration_ja` MUST be around 135 Japanese characters total (strictly between 120 and 165 characters excluding spaces) so that spoken Japanese news narration (~21–23s) + 2x Korean pronunciation (~3.8s) + 2.8s Levelup fits tightly inside ~29–30 seconds and aligns 1:1 with the 30-second 3-act story video.
+   - Structure `narration_ja` as:
+     (a) Main cultural/lifestyle observation (~95–130 chars)
+     (b) Final 1–2 sentences (~30–45 chars) teaching ONE practical Korean word/phrase directly linked to the topic in the same calm report tone, writing the Korean pronunciation in Katakana inside `narration_ja` so Japanese TTS reads it cleanly (e.g., 「なお、この場面の韓国語は『セビョク ペソン』。『早朝配送』という意味である。」).
+3. OBSERVATION HUD NOTES (`observation_notes`):
+   - Provide exactly 3 crisp, concise data-report bullet points in Japanese for the on-screen `Observations:` HUD overlay (each 6–18 characters, e.g., ["対象: カフェ席確保", "放置物: PC・バッグ", "移動事例: 極めて少数"]).
+4. KOREAN EXPRESSION OBJECT (`korean_expression`):
+   - `hangul`: Exact Korean Hangul expression (short, practical, <= 18 chars, e.g., "자리 맡다" or "아아").
+   - `reading_ja`: Matching Katakana pronunciation (e.g., "チャリ マッタ").
+   - `meaning_ja`: Concise Japanese meaning (e.g., "席を取る・場所取りする").
+5. SITUATIONAL & SEASONAL ZERO-TORSO ACCESSORIES (`character_outfit_prompt`):
+   - Write in English (15–35 words).
+   - **ABSOLUTE PROPORTION LOCK — ONLY 3 SAFE ZONES ALLOWED**:
+     The marshmallow is a bare white rounded-square cube (65% of height) with short black rubber-hose arms and legs (35% of height). It has **NO neck, NO shoulders, NO torso, and NO waist**.
+     ANY accessory that normally requires a neck, shoulders, torso, or waist causes the video model to deform it into a human body!
+     * **ALLOWED ONLY** (pick freely from these 3 safe zones—or leave completely bare):
+       1. **Top of head ONLY**: simple knit beanie, baseball cap, bucket hat, tiny nightcap/sleep mask resting on top of the white cube.
+       2. **Tiny black feet ONLY**: soft indoor slippers, tiny sneakers, tiny winter boots.
+       3. **Held in black hand ONLY**: carrying a small canvas tote/commuter bag **by its handle in one hand** (never strapped on the body!), holding an umbrella, mug, hot pack, smartphone, iced coffee, etc.
+     * **STRICTLY FORBIDDEN** (NEVER include any of these anywhere!):
+       - NO neck items: NO scarf, NO muffler, NO neckerchief, NO tie.
+       - NO shoulder/strap/torso/waist items: NO crossbody bag, NO strapped backpack, NO shoulder bag, NO apron, NO coat, NO jacket, NO cardigan, NO sweater, NO hoodie, NO shirt, NO pajamas, NO vest, NO pants, NO skirt.
+       - NO eyewear or gendered/age cues: NO glasses, NO sunglasses, NO hair, NO makeup, NO facial hair. Never refer to it as he/she/boy/girl/man/woman.
+   - Match safe head/feet/hand-held accessories dynamically to EACH act's location and season:
+     * Home-to-outside topic (e.g., dawn delivery): bare white marshmallow block wearing soft indoor slippers on its tiny black feet in Act 1–2 → swapping to a simple knit beanie on top of its head, tiny boots on its black feet, and carrying a small canvas tote bag by the handle in one hand in Act 3 when heading out!
+     * Cafe / dining / convenience store / street / subway topic: bare white marshmallow block with fitting head-top/feet/hand-held items (e.g., winter beanie + tiny boots + hand-carried tote; summer bucket hat + handheld fan/umbrella).
+6. ABSOLUTE PROHIBITION — NO JAPAN COMPARISON:
+   - NEVER mention Japan or compare Korea with Japan in ANY field (`title`, `narration_ja`, `subtitles`, `observation_notes`, `korean_expression`, `character_outfit_prompt`, `bg_image_prompt`, `bg_video_prompt`, `video_story_acts`, `tags`).
+   - Strictly forbidden examples: 「日本では〜」「日本と違って」「日本と比べて」「日本より」「日本人」「日韓」「我が国」「国内では」「Japan」.
+   - Describe Korean phenomena purely as standalone observations.
+7. SUBTITLES (`subtitles`):
+   - Split the core flow of `narration_ja` into 6 to 10 short on-screen telop strings in Japanese (using Japanese/Katakana cleanly, e.g., 「韓国語：シンサン」, since Hangul is displayed prominently on the closing vocabulary card), ending with 1–2 lines introducing the Korean expression and its meaning.
+   - Keep each item concise (ideally 8–16 characters, maximum 22 characters) for vertical 9:16 mobile viewing.
+8. 3-ACT CONTINUOUS MARSHMALLOW STORYBOARD (`video_story_acts` & `bg_video_prompt` & `bg_image_prompt`):
+   - Write all visual prompts in English for vertical 9:16 cinematic hybrid live-action CGI footage set in authentic modern South Korea (35mm lens, shallow depth of field, realistic lighting and shadows).
+   - Design ONE fresh, topic-specific, start-to-finish ~30-second mini-story starring the EXACT compact 3D plump wide rounded-square (~1:1 square, NEVER tall narrow cylinder/sausage) matte off-white marshmallow character from the reference image (**single white rounded-square block = entire head+body (~65% height), short matte-black rubber-hose arms directly from lower sides, short matte-black legs (~35% height) directly from bottom, NO human neck/shoulders/torso, NEVER a human body with a marshmallow head; completely smooth flat white face with NO nose, NO eyebrows, NO ears—ONLY two sculpted protruding 3D half-lidded deadpan eyes and tiny recessed horizontal mouth; strictly gender-neutral and ageless, bare face, NO glasses/sunglasses, NO hair/makeup/facial hair**, always referred to neutrally as "the marshmallow") directly experiencing THIS EXACT topic's Korean cultural phenomenon—tailoring locations, props, camera framing, and proportion-safe unisex accessory transitions strictly to the given topic!
+   - `video_story_acts` MUST contain exactly **3 continuous sequential acts** forming ONE unbroken cause-and-effect mini-story about the SINGLE chosen topic (NEVER abandon an action/prop from Act 1 or teleport to an unrelated venue/topic in Act 2–3!):
+     * Act 1 (`video_story_acts[0]`, 15s, `[0-5s]`, `[5-10s]`, `[10-15s]`): Topic-specific opening & setup directly in the topic's setting (e.g., if the topic is dawn delivery: waking up before sunrise, picking up the parcel at the front door, bringing the box to the kitchen table).
+     * Act 2 (`video_story_acts[1]`, +10s direct causal continuation, `[0-5s]`, `[5-10s]`): MUST directly continue the EXACT action and props from the end of Act 1 in logical cause-and-effect order (e.g., unboxing those exact dawn-delivery groceries, placing items in the fridge, cooking and eating a quick warm breakfast at home—NEVER cutting away to an unrelated restaurant!).
+     * Act 3 (`video_story_acts[2]`, +5s logical resolution & signature ending, `[0-5s]`): `[0-2.5s]` Natural satisfying resolution to that EXACT same storyline (e.g., finishing the homemade breakfast / taking a satisfied bite / stepping out with ONLY a simple knit beanie on top of its head, tiny boots on its black feet, and carrying a small tote bag in one black hand—with its white marshmallow cube 100% bare and unchanged in proportion, NO scarf, NO crossbody strap, NO coat). `[2.5-5s]` **MANDATORY SIGNATURE ENDING**: In the final 2.5 seconds, the marshmallow smoothly turns directly toward the camera, maintains its iconic deadpan half-lidded expression (still smooth flat bare face with NO nose/eyebrows/glasses), and raises one matte-black hand in a crisp, clear thumbs-up gesture directly to the viewer (leaving clean open headroom above its square head for the golden `+1` pop-up).
+   - Every act must connect seamlessly to the previous act (same storyline, consistent props, logical progression, zero jarring topic jumps). Always keep the marshmallow gender-neutral, ageless, and bare-faced with NO glasses or sunglasses in every act.
+   - `bg_video_prompt`: Copy Act 1 (`video_story_acts[0]`) for compatibility.
+   - Keep the upper third softly clear for the big title and bottom quarter uncluttered for subtitles. Specify in every act: No dialogue, no overlaid text, no HUD, no subtitles, no watermarks.
+   - `bg_image_prompt` (fallback still): Matching 9:16 cinematic photograph with main subject center-left and bottom-right empty space. No overlaid text, no HUD, no watermarks.
+9. TAGS (`tags`):
+   - Provide 5 to 8 concise relevant tags (e.g., "韓国", "韓国文化", "韓国語", "韓国語勉強", "観察記録", "Shorts"). No Japan-related tags.
+"""
+
+
+class ScriptValidationError(RuntimeError):
+    """Raised when generated script fails hard channel rules after all retries."""
+
+    def __init__(self, message: str, violations: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.violations = list(violations)
+
+
+@dataclass
+class ValidationResult:
+    """Structured result of checking a ShortsScript against channel rules."""
+
+    is_valid: bool
+    violations: List[str] = field(default_factory=list)
+
+
+def count_narration_chars(text: str) -> int:
+    """Count non-whitespace characters in Japanese narration."""
+    return len(re.sub(r"\s+", "", text))
+
+
+def find_forbidden_japan_expressions(text: str) -> List[str]:
+    """Return human-readable violation messages for any forbidden Japan comparison matches."""
+    hits: List[str] = []
+    if not text:
+        return hits
+    for label, pattern in FORBIDDEN_JAPAN_PATTERNS:
+        found = pattern.findall(text)
+        if found:
+            # Extract actual matched substrings cleanly
+            matched_samples = sorted({m.group(0) for m in pattern.finditer(text)})
+            hits.append(f"{label}: {', '.join(matched_samples)}")
+    return hits
+
+
+def validate_script(script: ShortsScript, settings: Settings) -> ValidationResult:
+    """Validate all absolute channel rules on a generated ShortsScript."""
+    violations: List[str] = []
+
+    # 1. Check Japan-comparison prohibition across ALL fields
+    fields_to_check = [
+        ("title", script.title),
+        ("narration_ja", script.narration_ja),
+        ("subtitles", " / ".join(script.subtitles)),
+        ("observation_notes", " / ".join(script.observation_notes)),
+        ("korean_expression.hangul", script.korean_expression.hangul),
+        ("korean_expression.reading_ja", script.korean_expression.reading_ja),
+        ("korean_expression.meaning_ja", script.korean_expression.meaning_ja),
+        ("character_outfit_prompt", script.character_outfit_prompt),
+        ("bg_image_prompt", script.bg_image_prompt),
+        ("bg_video_prompt", script.bg_video_prompt),
+        ("video_story_acts", " / ".join(script.video_story_acts)),
+        ("tags", " / ".join(script.tags)),
+    ]
+    for field_name, content in fields_to_check:
+        for hit in find_forbidden_japan_expressions(content):
+            violations.append(f"[{field_name}] 일본 비교/언급 금지 규칙 위반 ({hit})")
+
+    # 2. Title checks
+    if not script.title:
+        violations.append("[title] 제목이 비어 있습니다.")
+    elif len(script.title) > 70:
+        violations.append(f"[title] 제목이 너무 깁니다 ({len(script.title)}자 > 70자).")
+
+    # 3. Narration length checks (~180 chars)
+    char_count = count_narration_chars(script.narration_ja)
+    if char_count < settings.narration_min_chars:
+        violations.append(
+            f"[narration_ja] 분량이 너무 짧습니다 ({char_count}자 < 최소 {settings.narration_min_chars}자)."
+        )
+    elif char_count > settings.narration_max_chars:
+        violations.append(
+            f"[narration_ja] 분량이 너무 깁니다 ({char_count}자 > 최대 {settings.narration_max_chars}자)."
+        )
+
+    # 4. Subtitles checks
+    if not (4 <= len(script.subtitles) <= 14):
+        violations.append(
+            f"[subtitles] 테ロップ 개수는 4~14개여야 합니다 (현재 {len(script.subtitles)}개)."
+        )
+    too_long_subs = [s for s in script.subtitles if len(s) > 24]
+    if too_long_subs:
+        violations.append(
+            f"[subtitles] 너무 긴 테ロップ이 있습니다 (24자 초과): {too_long_subs[:3]}"
+        )
+
+    # 4a. Observation HUD notes checks
+    if not (2 <= len(script.observation_notes) <= 5):
+        violations.append(
+            f"[observation_notes] 관찰 HUD 항목은 2~5개여야 합니다 (현재 {len(script.observation_notes)}개)."
+        )
+    too_long_notes = [n for n in script.observation_notes if len(n) > 24]
+    if too_long_notes:
+        violations.append(
+            f"[observation_notes] 관찰 HUD 항목이 너무 깁니다 (24자 초과): {too_long_notes[:2]}"
+        )
+
+    # 4b. Korean expression lesson checks
+    expr = script.korean_expression
+    if not expr.hangul or not _HANGUL_RE.search(expr.hangul):
+        violations.append("[korean_expression.hangul] 한글(가-힣)이 포함된 관련 한국어 표현이 필요합니다.")
+    elif len(expr.hangul) > 22:
+        violations.append(f"[korean_expression.hangul] 한국어 표현이 너무 깁니다 ({len(expr.hangul)}자 > 22자).")
+    if not expr.reading_ja:
+        violations.append("[korean_expression.reading_ja] 일본어 카타카나 발음 표기가 비어 있습니다.")
+    if not expr.meaning_ja:
+        violations.append("[korean_expression.meaning_ja] 한국어 표현의 일본어 뜻이 비어 있습니다.")
+    elif len(expr.meaning_ja) > 30:
+        violations.append(f"[korean_expression.meaning_ja] 일본어 뜻이 너무 깁니다 ({len(expr.meaning_ja)}자 > 30자).")
+
+    if not script.character_outfit_prompt or len(script.character_outfit_prompt) < 8:
+        violations.append(
+            "[character_outfit_prompt] 상황·계절에 맞는 마시마로 복장/악세서리 프롬프트가 비어 있습니다."
+        )
+    else:
+        bad_wearables = find_proportion_breaking_accessories(script.character_outfit_prompt)
+        if bad_wearables:
+            violations.append(
+                "[character_outfit_prompt] 마시마로 비율을 변형시키는 목/어깨/몸통 의상·악세서리(또는 안경) 금지: "
+                f"{', '.join(bad_wearables)} — 머리 위 모자·발 신발·손에 드는 소품만 사용하세요."
+            )
+
+    for idx, act_text in enumerate(script.video_story_acts, start=1):
+        bad_act_wearables = find_proportion_breaking_accessories(act_text)
+        if bad_act_wearables:
+            violations.append(
+                f"[video_story_acts[{idx}]] 비율 변형 의상/악세서리(또는 안경) 금지: "
+                f"{', '.join(bad_act_wearables)} — 목도리·크로스백·코트·옷 대신 모자/신발/손에 드는 소품만 사용하세요."
+            )
+
+    # 5. Background image prompt checks (9:16 + bottom-right empty space)
+    prompt_lower = script.bg_image_prompt.lower()
+    if not any(cue in prompt_lower for cue in _ASPECT_CUES):
+        violations.append(
+            "[bg_image_prompt] 세로 9:16 비율(9:16 / vertical / portrait) 명시가 누락되었습니다."
+        )
+    if not any(cue in prompt_lower for cue in _BOTTOM_RIGHT_CUES):
+        violations.append(
+            "[bg_image_prompt] 우측 하단 캐릭터 배치용 여백(bottom-right empty/simple space) 명시가 누락되었습니다."
+        )
+
+    if not script.bg_video_prompt or len(script.bg_video_prompt) < 20:
+        violations.append(
+            "[bg_video_prompt] 마시마로 주인공의 9:16 1막 영상 프롬프트가 누락되었거나 너무 짧습니다."
+        )
+    if len(script.video_story_acts) < 3:
+        violations.append(
+            f"[video_story_acts] 30초 연속 스토리를 위해 3막(기·승·결) 영상 프롬프트가 필요합니다 (현재 {len(script.video_story_acts)}개)."
+        )
+
+    # 6. Tags checks
+    if len(script.tags) < 3:
+        violations.append(f"[tags] 태그는 최소 3개 이상이어야 합니다 (현재 {len(script.tags)}개).")
+
+    return ValidationResult(is_valid=not violations, violations=violations)
+
+
+def _build_user_prompt(
+    topic: NewsItem,
+    settings: Settings,
+    previous_violations: Optional[Sequence[str]] = None,
+) -> str:
+    published_str = topic.published_at.isoformat() if topic.published_at else "unknown"
+    keywords_str = ", ".join(topic.matched_keywords) if topic.matched_keywords else "Korean daily life"
+    season_context = get_korea_season_context()
+
+    prompt = (
+        "아래 한국 생활/문화 소재를 바탕으로 YouTube Shorts 관찰 보고서 대본 JSON을 생성하세요.\n\n"
+        f"- 기사 제목: {topic.title}\n"
+        f"- 요약: {topic.summary or '(요약 없음 — 제목의 문화/생활 현상을 객관적으로 관찰 설명)'}\n"
+        f"- 출처: {topic.source}\n"
+        f"- 게시일(UTC): {published_str}\n"
+        f"- 현재 한국 날짜/계절(KST): {season_context}\n"
+        f"- 키워드: {keywords_str}\n\n"
+        f"- 목표 나레이션 분량: 공백 제외 약 {settings.narration_target_chars}자 "
+        f"(허용 범위: {settings.narration_min_chars}~{settings.narration_max_chars}자)\n"
+        "- 필수 조건 0 (단일 주제 집중 & 인과관계 연결): 원본 기사에 여러 소재(예: 무료 반찬 + 새벽배송 등)가 함께 언급돼 있더라도 **반드시 핵심 소재 딱 1개만 선택**해 제목·나레이션·자막·한국어 표현·3막 영상 전체를 그 1가지 소재로만 통일하세요. 1막에서 시작한 행동과 소품이 2막·3막으로 자연스럽게 이어져야 하며(예: 새벽배송 식자재를 개봉했다면 2막에서는 그 식자재로 집에서 보관·요리/식사, 3막에서 식사 마무리·출근), 뜬금없이 다른 장소(외식 등)로 튀거나 두 소재를 섞지 마세요.\n"
+        "- 필수 조건 1: 일본과의 비교 및 '日本' 언급 절대 금지, 건조하고 차분한 뉴스/관찰 보고서 톤 유지.\n"
+        "- 필수 조건 2: 나레이션 마지막 1~2문장에 주제와 직결된 실용 한국어 1표현(카타카나 발음 + 일본어 뜻)을 교육하는 마무리 포함 (`korean_expression` 필드에도 동일 표현 기입).\n"
+        "- 필수 조건 3: 화면 중앙 `Observations:` HUD용 짧은 관찰 포인트 3개(`observation_notes`) 작성.\n"
+        "- 필수 조건 4 (비율 보존 소품만 허용 — 목/어깨/몸통 착용물 절대 금지): 마시마로는 목·어깨·몸통이 없는 **순백 사각 본체(65%) + 짧은 검은 팔다리(35%) 1.5등신 비율**을 1~3막 끝까지 유지해야 합니다. **목도리(scarf)·크로스백(crossbody)·백팩 메기·앞치마·코트·자켓·파자마·옷 일체·안경 절대 금지**! 오직 비율이 변하지 않는 **① 머리 위 모자(비니·캡·버킷햇) ② 발 신발(슬리퍼·운동화·미니부츠) ③ 손에 드는 소품(손잡이 잡고 드는 토트백·우산·컵·핫팩)** 만 영어로 지정하세요(`character_outfit_prompt`, 예: 실내=작은 슬리퍼 → 외출=비니+미니부츠+손에 든 작은 토트백).\n"
+        "- 메인 영상 3막 스토리보드(`video_story_acts` 3개 + `bg_video_prompt`): 1.5등신 아담한 비율(흰 둥근사각 본체+짧은 검은 튜브 팔다리, 인간 몸통 없음, 맨얼굴·안경/코/눈썹 없음)을 끝까지 유지하는 3D 마시마로 캐릭터가 이번 주제에 맞는 실제 한국 공간에서 **도입/발견(1막 15초) → 핵심 체험/전개(2막 +10초 연장) → 마무리/결과 및 엔딩(3막 +5초 연장)**까지 총 30초 하나의 완성된 스토리를 끊김 없이 연기하도록 작성하세요. **3막 마지막 2.5초(`+1` 연출 타이밍)에는 반드시 마시마로가 카메라 정면을 바라보며 특유의 무심한 반감긴 눈 표정으로 한쪽 검은 손을 들어 시청자에게 또렷하게 따봉(thumbs-up)을 날리며 마무리**하도록 작성하세요 (대화/오버레이 텍스트/HUD 금지, 상단 타이틀·머리 위 `+1`·하단 자막 여백 확보).\n"
+        "- 배경 이미지 프롬프트(`bg_image_prompt`): 폴백용 9:16 세로 실사 한국 현장 사진, 주요 피사체 좌측/중앙좌측, 우측 하단(bottom-right) 여백 확보, 텍스트/HUD 금지.\n"
+    )
+
+    if previous_violations:
+        violation_lines = "\n".join(f"  * {v}" for v in previous_violations)
+        prompt += (
+            "\n[중요: 이전 생성 결과에서 아래 규칙 위반이 감지되어 반려되었습니다. 반드시 모두 수정해 다시 생성하세요]\n"
+            f"{violation_lines}\n"
+        )
+
+    return prompt
+
+
+class ScriptGenerator:
+    """Generates and validates ShortsScript JSON using Gemini Interactions API."""
+
+    def __init__(self, settings: Settings, client: Optional[Any] = None) -> None:
+        self.settings = settings
+        if client is not None:
+            self.client = client
+        else:
+            settings.validate_gemini_key()
+            self.client = genai.Client(api_key=settings.gemini_api_key)
+
+    def _request_once(
+        self,
+        topic: NewsItem,
+        previous_violations: Optional[Sequence[str]] = None,
+        temperature: float = 0.4,
+    ) -> ShortsScript:
+        user_prompt = _build_user_prompt(
+            topic=topic,
+            settings=self.settings,
+            previous_violations=previous_violations,
+        )
+        interaction = self.client.interactions.create(
+            model=self.settings.gemini_script_model,
+            system_instruction=SYSTEM_INSTRUCTION,
+            input=user_prompt,
+            generation_config={"temperature": temperature},
+            response_format={
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": ShortsScript.model_json_schema(),
+            },
+            store=False,
+        )
+        raw_json = (interaction.output_text or "").strip()
+        if not raw_json:
+            raise ValueError("Gemini API returned an empty output_text payload.")
+        return ShortsScript.model_validate_json(raw_json)
+
+    def generate_script(self, topic: NewsItem) -> ShortsScript:
+        """Generate a validated ShortsScript, automatically retrying on rule violations."""
+        last_violations: List[str] = []
+        max_attempts = max(1, self.settings.script_max_retries)
+
+        for attempt in range(1, max_attempts + 1):
+            # Lower temperature on retries to enforce tighter compliance
+            temperature = 0.4 if attempt == 1 else 0.2
+            logger.info(
+                "Generating script (attempt %d/%d) using model=%s for topic=%r",
+                attempt,
+                max_attempts,
+                self.settings.gemini_script_model,
+                topic.title,
+            )
+
+            try:
+                script = self._request_once(
+                    topic=topic,
+                    previous_violations=last_violations or None,
+                    temperature=temperature,
+                )
+            except (ValidationError, ValueError) as exc:
+                last_violations = [f"JSON 스키마 파싱 실패: {exc}"]
+                logger.warning("Attempt %d schema parse failed: %s", attempt, exc)
+                continue
+
+            validation = validate_script(script, self.settings)
+            if validation.is_valid:
+                logger.info(
+                    "Script validated successfully (%d chars, %d subtitles).",
+                    count_narration_chars(script.narration_ja),
+                    len(script.subtitles),
+                )
+                return script
+
+            last_violations = validation.violations
+            logger.warning(
+                "Attempt %d rejected by validator (%d issue(s)): %s",
+                attempt,
+                len(validation.violations),
+                "; ".join(validation.violations),
+            )
+
+        raise ScriptValidationError(
+            f"대본 생성이 {max_attempts}회 연속 검증에 실패했습니다: {'; '.join(last_violations)}",
+            violations=last_violations,
+        )
+
+
+def _cli() -> None:
+    import argparse
+    import json
+    from pipeline.rss_collector import RSSCollector
+
+    parser = argparse.ArgumentParser(description="Run Step 2: RSS selection + Gemini script JSON generation.")
+    parser.add_argument(
+        "--sample",
+        action="store_true",
+        help="Use a built-in sample Korean lifestyle topic instead of fetching live RSS.",
+    )
+    parser.add_argument(
+        "--save-json",
+        type=str,
+        default="",
+        help="Optional path to write the generated ShortsScript JSON.",
+    )
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    settings = load_settings()
+
+    if args.sample:
+        topic = NewsItem(
+            item_id="sample-cafe-tumbler-001",
+            title="한국 카페에서 '아아' 주문 후 자리 맡기 문화, 노트북·가방 두고 가는 일상",
+            summary="카페 테이블에 개인 소지품을 올려둔 채 주문하거나 잠시 자리를 비우는 풍경이 흔한 일상 문화로 관찰된다.",
+            url="https://example.com/kr-cafe-culture-sample",
+            source="Sample",
+            matched_keywords=["카페", "문화", "일상"],
+            score=10.0,
+        )
+    else:
+        collector = RSSCollector(settings)
+        topic = collector.select_best_topic()
+
+    generator = ScriptGenerator(settings)
+    script = generator.generate_script(topic)
+    output_json = json.dumps(script.model_dump(mode="json"), ensure_ascii=False, indent=2)
+    print(output_json)
+
+    if args.save_json:
+        from pathlib import Path
+
+        out_path = Path(args.save_json)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(output_json + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    _cli()

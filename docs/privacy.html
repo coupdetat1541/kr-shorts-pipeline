@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Marshmallow Korea Quest</title>
+  <meta name="description" content="Privacy Policy for Marshmallow Korea Quest (マシュマロ 韓国クエスト) detailing YouTube Data API v3 usage, limited OAuth scope, data security, and access revocation." />
+  <style>
+    :root {
+      --bg: #f6e8d5;
+      --card: #fffaf3;
+      --ink: #3b2a1e;
+      --muted: #655142;
+      --accent: #b56314;
+      --border: #e7d4bc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.75;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+    }
+    .nav {
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand {
+      font-weight: 800;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .nav-links { display: flex; gap: 18px; font-size: 0.95rem; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-weight: 600; }
+    .nav-links a:hover { color: var(--accent); }
+    main {
+      max-width: 860px;
+      margin: 34px auto;
+      padding: 0 20px 60px;
+    }
+    article {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 34px 36px;
+      box-shadow: 0 8px 24px rgba(59, 42, 30, 0.05);
+    }
+    h1 { margin-top: 0; font-size: 1.8rem; }
+    h2 {
+      margin-top: 28px;
+      margin-bottom: 10px;
+      font-size: 1.2rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    p, li { color: var(--muted); }
+    a { color: var(--accent); font-weight: 600; }
+    code {
+      background: #f2e4d0;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.88em;
+      color: var(--ink);
+    }
+    .meta {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 34px 0;
+    }
+    footer {
+      text-align: center;
+      padding: 24px 20px 40px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav class="nav">
+      <a class="brand" href="./index.html">Marshmallow Korea Quest / マシュマロ 韓国クエスト</a>
+      <div class="nav-links">
+        <a href="./index.html">Home</a>
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="./terms.html">Terms of Service</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <article>
+      <h1>Privacy Policy (プライバシーポリシー)</h1>
+      <p class="meta">Effective Date: December 8, 2026 &bull; Application: Marshmallow Korea Quest (マシュマロ 韓国クエスト)</p>
+
+      <h2>1. Overview &amp; Scope of Application</h2>
+      <p>
+        Marshmallow Korea Quest (&ldquo;the Application&rdquo;) is a private, single-owner automation tool operated
+        exclusively by the channel owner to generate and publish original YouTube Shorts videos about South Korean
+        everyday culture and Korean language expressions to the owner&rsquo;s own YouTube channel. The Application does
+        not offer user registration, login, or public third-party account connections.
+      </p>
+
+      <h2>2. YouTube API Services &amp; Google Privacy Policy</h2>
+      <p>
+        This Application uses <strong>YouTube API Services</strong> solely to upload videos. Users and operators are
+        bound by the
+        <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>
+        and the
+        <a href="https://www.google.com/policies/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.
+      </p>
+
+      <h2>3. Google User Data Accessed &amp; How It Is Used</h2>
+      <ul>
+        <li>
+          <strong>Requested OAuth 2.0 Scope:</strong> <code>https://www.googleapis.com/auth/youtube.upload</code> only.
+        </li>
+        <li>
+          <strong>Purpose:</strong> Exclusively to upload video files (MP4) along with their title, description, tags,
+          and privacy status to the channel owner&rsquo;s own YouTube channel.
+        </li>
+        <li>
+          <strong>No Viewer or Third-Party Data Collection:</strong> The Application does not collect, read, access,
+          store, or process personal data, comments, watch history, subscriptions, or analytics of YouTube viewers or
+          any external users.
+        </li>
+        <li>
+          <strong>No Cookies or Tracking:</strong> This static informational website does not use advertising cookies,
+          analytics trackers, or third-party tracking scripts.
+        </li>
+      </ul>
+
+      <h2>4. Data Storage, Security, and Sharing</h2>
+      <p>
+        The channel owner&rsquo;s OAuth 2.0 credentials (<code>client_id</code>, <code>client_secret</code>, and
+        <code>refresh_token</code>) are stored strictly in encrypted environment secrets (GitHub Actions Encrypted
+        Secrets and local environment variables) accessible only to the channel owner. No Google user data is ever
+        sold, rented, shared, or transferred to any third party, nor used for advertising or AI model training.
+      </p>
+
+      <h2>5. Google API Services User Data Policy (Limited Use)</h2>
+      <p>
+        The Application&rsquo;s use and transfer of information received from Google APIs adheres strictly to the
+        <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">
+          Google API Services User Data Policy
+        </a>, including the Limited Use requirements.
+      </p>
+
+      <h2>6. Data Retention &amp; Revoking Access</h2>
+      <p>
+        No personal data from Google APIs is retained beyond the active OAuth refresh token required for scheduled
+        uploads. The authorized account owner may revoke the Application&rsquo;s access to their Google/YouTube account
+        at any time via the
+        <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener noreferrer">
+          Google Security Settings page
+        </a>, and delete all stored credentials from local files and GitHub Actions Secrets immediately.
+      </p>
+
+      <h2>7. Contact</h2>
+      <p>
+        For questions regarding this Privacy Policy or data handling, please contact the channel administrator through
+        the official YouTube channel&rsquo;s About page or the registered Google Cloud OAuth developer support email.
+      </p>
+
+      <hr />
+
+      <h2>日本語概要（プライバシーポリシー）</h2>
+      <p>
+        「マシュマロ 韓国クエスト」動画投稿ツールは、チャンネル運営者本人のYouTubeチャンネルへショート動画をアップロードする目的のみに
+        <strong>YouTube API Services</strong>（権限スコープ：<code>youtube.upload</code> のみ）を使用します。
+        視聴者および第三者の個人情報を収集・保存・共有することは一切ありません。
+      </p>
+      <p>
+        本ツールは
+        <a href="https://www.google.com/policies/privacy" target="_blank" rel="noopener noreferrer">Googleプライバシーポリシー</a>
+        および
+        <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube利用規約</a>
+        を遵守します。アクセス権限は
+        <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener noreferrer">
+          Googleセキュリティ設定ページ
+        </a>
+        からいつでも取り消すことができます。
+      </p>
+    </article>
+  </main>
+
+  <footer>
+    <a href="./index.html">&larr; Back to Home</a>
+  </footer>
+</body>
+</html>

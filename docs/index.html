@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marshmallow Korea Quest — Automated YouTube Shorts Studio</title>
+  <meta name="description" content="Official application homepage for Marshmallow Korea Quest (マシュマロ 韓国クエスト), an automated Korean everyday-culture YouTube Shorts publishing tool using the YouTube Data API v3." />
+  <style>
+    :root {
+      --bg: #f6e8d5;
+      --card: #fffaf3;
+      --ink: #3b2a1e;
+      --muted: #6f5a4a;
+      --accent: #d9822b;
+      --accent-soft: #fde8c8;
+      --border: #e7d4bc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.7;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+    }
+    .nav {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand {
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .nav-links {
+      display: flex;
+      gap: 18px;
+      font-size: 0.95rem;
+    }
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .nav-links a:hover { color: var(--accent); }
+    main {
+      max-width: 920px;
+      margin: 36px auto;
+      padding: 0 20px 60px;
+    }
+    .hero {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(59, 42, 30, 0.06);
+      margin-bottom: 28px;
+    }
+    .hero img {
+      width: 100%;
+      display: block;
+      height: auto;
+    }
+    .hero-body {
+      padding: 28px 30px 32px;
+    }
+    .pill {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: #8b4c0b;
+      font-weight: 700;
+      font-size: 0.82rem;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 1.8rem;
+      line-height: 1.3;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.25rem;
+    }
+    p { margin: 0 0 14px; color: var(--muted); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+    }
+    .card ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+    }
+    .card li { margin-bottom: 6px; }
+    .notice {
+      background: #fff5e6;
+      border: 1px solid #ecc996;
+      border-radius: 14px;
+      padding: 18px 22px;
+      font-size: 0.94rem;
+    }
+    .notice a { color: #9a520c; font-weight: 600; }
+    footer {
+      text-align: center;
+      padding: 28px 20px 44px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      border-top: 1px solid var(--border);
+      background: var(--card);
+    }
+    footer a {
+      color: var(--ink);
+      margin: 0 10px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    footer a:hover { text-decoration: underline; }
+    code {
+      background: #f2e4d0;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.88em;
+      color: var(--ink);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav class="nav">
+      <a class="brand" href="./index.html">Marshmallow Korea Quest / マシュマロ 韓国クエスト</a>
+      <div class="nav-links">
+        <a href="./index.html">Home</a>
+        <a href="./privacy.html">Privacy Policy</a>
+        <a href="./terms.html">Terms of Service</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <img src="./banner.png" alt="Marshmallow Korea Quest — マシュマロ 韓国クエスト" />
+      <div class="hero-body">
+        <span class="pill">Official Creator Publishing Tool &bull; YouTube Data API v3</span>
+        <h1>Marshmallow Korea Quest (マシュマロ 韓国クエスト)</h1>
+        <p>
+          <strong>Marshmallow Korea Quest</strong> is a single-creator automated video production and publishing
+          application built to document South Korean everyday culture, public manners, and practical Korean expressions
+          in short-form Japanese educational YouTube Shorts.
+        </p>
+        <p>
+          <strong>マシュマロ 韓国クエスト</strong>は、韓国の日常文化・生活マナー・実用的な韓国語フレーズを
+          分かりやすい日本語ショート動画として制作し、運営者自身のYouTubeチャンネルへ自動投稿するための専用ツールです。
+        </p>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>How the App Works</h2>
+        <ul>
+          <li>Collects public South Korean lifestyle &amp; culture news topics via RSS feeds.</li>
+          <li>Generates original Japanese observational scripts, narration, subtitles, and one Korean vocabulary phrase.</li>
+          <li>Composes a vertical 9:16 (1080&times;1920) YouTube Short video.</li>
+          <li>Uploads the finished video exclusively to the channel owner&rsquo;s own YouTube channel using OAuth 2.0.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>YouTube API Scope &amp; Privacy</h2>
+        <ul>
+          <li><strong>Single Scope Only:</strong> <code>https://www.googleapis.com/auth/youtube.upload</code></li>
+          <li><strong>Private Single-Owner Use:</strong> Not offered as a public multi-user SaaS; no third-party viewer data is collected or stored.</li>
+          <li><strong>No Data Sharing:</strong> Credentials are used solely to publish videos to the authorized owner&rsquo;s channel.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="notice">
+      <strong>YouTube API Services Notice:</strong> This application uses YouTube API Services to upload original Shorts
+      videos. By interacting with YouTube content published by this channel, you are subject to the
+      <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>
+      and the
+      <a href="https://www.google.com/policies/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.
+      For full details on how OAuth permissions are handled, please read our
+      <a href="./privacy.html">Privacy Policy</a> and <a href="./terms.html">Terms of Service</a>.
+    </section>
+  </main>
+
+  <footer>
+    <div>
+      <a href="./index.html">Home</a>
+      <a href="./privacy.html">Privacy Policy (プライバシーポリシー)</a>
+      <a href="./terms.html">Terms of Service (利用規約)</a>
+    </div>
+    <p style="margin-top: 12px;">
+      &copy; 2026 Marshmallow Korea Quest (マシュマロ 韓国クエスト). Operated exclusively for official channel publishing.
+    </p>
+  </footer>
+</body>
+</html>

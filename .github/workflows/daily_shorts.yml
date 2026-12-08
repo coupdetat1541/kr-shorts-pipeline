@@ -1,0 +1,106 @@
+name: Daily YouTube Shorts Pipeline
+
+on:
+  schedule:
+    # Runs daily at 10:00 UTC = 19:00 KST/JST (prime evening Shorts slot)
+    - cron: "0 10 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Generate video only without uploading to YouTube"
+        type: boolean
+        default: false
+      privacy_status:
+        description: "YouTube privacy status override"
+        type: choice
+        options:
+          - private
+          - unlisted
+          - public
+        default: private
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-shorts-pipeline
+  cancel-in-progress: false
+
+jobs:
+  generate-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install CJK fonts (Japanese & Korean Hangul) and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run Shorts generation & upload pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY_STATUS: ${{ inputs.privacy_status || vars.YOUTUBE_PRIVACY_STATUS || 'private' }}
+          TTS_PROVIDER: ${{ vars.TTS_PROVIDER || 'gemini' }}
+          GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || 'Alnilam' }}
+          GEMINI_KR_TTS_VOICES: ${{ vars.GEMINI_KR_TTS_VOICES || 'Alnilam,Erinome' }}
+          DYNAMIC_CHARACTER_ENABLED: ${{ vars.DYNAMIC_CHARACTER_ENABLED || 'false' }}
+          SHOW_OVERLAY_MASCOT: ${{ vars.SHOW_OVERLAY_MASCOT || 'false' }}
+          CHARACTER_SPRITE_STYLE: ${{ vars.CHARACTER_SPRITE_STYLE || '3d' }}
+          NARRATION_MIN_CHARS: ${{ vars.NARRATION_MIN_CHARS || '115' }}
+          NARRATION_TARGET_CHARS: ${{ vars.NARRATION_TARGET_CHARS || '135' }}
+          NARRATION_MAX_CHARS: ${{ vars.NARRATION_MAX_CHARS || '165' }}
+          BG_MODE: ${{ vars.BG_MODE || 'video' }}
+          GEMINI_VIDEO_RESOLUTION: ${{ vars.GEMINI_VIDEO_RESOLUTION || '720p' }}
+          GEMINI_VIDEO_DURATION_SEC: ${{ vars.GEMINI_VIDEO_DURATION_SEC || '15' }}
+          RSS_FEED_URLS: ${{ vars.RSS_FEED_URLS || '' }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="--dry-run"
+          fi
+          python main.py $ARGS
+
+      - name: Upload run artifacts (script, summary, video)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-output-${{ github.run_number }}
+          path: |
+            output/script.json
+            output/run_summary.json
+            output/output.mp4
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Commit updated published history to prevent duplicates
+        if: success() && inputs.dry_run != true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet data/published_history.json; then
+            git add data/published_history.json
+            git commit -m "chore: record published short ($(date -u +'%Y-%m-%d'))"
+            git push
+          else
+            echo "No changes to data/published_history.json"
+          fi
