@@ -1,4 +1,16 @@
 {
   "version": 1,
-  "records": []
+  "records": [
+    {
+      "item_id": "9d7ca9aa1f0551367c32644d",
+      "url": "https://news.google.com/rss/articles/CBMif0FVX3lxTE1IN3k3WmhQRWZMMi1DS0RmakhqbmhRaG1uY1R0UmhVRXloZFUzUk1PbEprTW1wYnNEREdyNDgtd0VrMXA4SE0taldqeWtEYTFzWExQdnQ2OXFON3Vua0xYdUNQSFJabzJZY3FoeE5WZVhqNVF0MTZtdzVEZHBKT0U",
+      "title": "단독) 외국인이 놀라는 한국의 생활문화 10가지…무료 반찬부터 새벽배송까지 일상이 된 편리함",
+      "normalized_title": "단독 외국인이 놀라는 한국의 생활문화 10가지 무료 반찬부터 새벽배송까지 일상이 된 편리함",
+      "source": "한국미디어일보",
+      "script_title_ja": "韓国の暮らしを支える「早朝配送」",
+      "video_id": "w7AxcYog2UI",
+      "status": "published",
+      "created_at": "2026-12-08T08:46:39.446590Z"
+    }
+  ]
 }
