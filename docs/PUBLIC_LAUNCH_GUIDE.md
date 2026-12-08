@@ -15,16 +15,16 @@
    git status   # .env가 목록에 없는지 한 번만 확인!
    git commit -m "feat: initial Marshmallow Korea Quest YouTube Shorts pipeline"
    git branch -M main
-   git remote add origin https://github.com/<본인GitHub아이디>/<저장소이름>.git
+   git remote add origin https://github.com/coupdetat1541/kr-shorts-pipeline.git
    git push -u origin main
    ```
 3. GitHub 저장소 페이지 → **Settings → Pages**:
    - **Build and deployment → Source**: `Deploy from a branch`
    - **Branch**: `main` / 폴더: **`/docs`** 선택 → **Save**
 4. 1~2분 뒤 상단에 주소가 뜹니다:
-   - 홈페이지: `https://<본인GitHub아이디>.github.io/<저장소이름>/`
-   - 개인정보처리방침: `https://<본인GitHub아이디>.github.io/<저장소이름>/privacy.html`
-   - 이용약관: `https://<본인GitHub아이디>.github.io/<저장소이름>/terms.html`
+   - 홈페이지: `https://coupdetat1541.github.io/kr-shorts-pipeline/`
+   - 개인정보처리방침: `https://coupdetat1541.github.io/kr-shorts-pipeline/privacy.html`
+   - 이용약관: `https://coupdetat1541.github.io/kr-shorts-pipeline/terms.html`
    - 브라우저로 열어서 배너와 페이지가 정상 표시되는지 확인하세요.
 
 ---
@@ -48,10 +48,10 @@
 [Google Cloud Console → Google Auth Platform → Branding](https://console.cloud.google.com/auth/branding) 접속:
 
 - **App name**: `Marshmallow Korea Quest` *(홈페이지 제목과 일치시키면 심사에 유리)*
-- **Application home page**: `https://<본인GitHub아이디>.github.io/<저장소이름>/`
-- **Application privacy policy link**: `https://<본인GitHub아이디>.github.io/<저장소이름>/privacy.html`
-- **Application terms of service link**: `https://<본인GitHub아이디>.github.io/<저장소이름>/terms.html`
-- **Authorized domains**: `github.io` 추가
+- **Application home page**: `https://coupdetat1541.github.io/kr-shorts-pipeline/`
+- **Application privacy policy link**: `https://coupdetat1541.github.io/kr-shorts-pipeline/privacy.html`
+- **Application terms of service link**: `https://coupdetat1541.github.io/kr-shorts-pipeline/terms.html`
+- **Authorized domains**: `coupdetat1541.github.io` 추가
 - **Save** 클릭!
 
 ---
@@ -72,9 +72,10 @@
 1. [YouTube API Services Audit & Quota Extension Form](https://support.google.com/youtube/contact/yt_api_form) 접속 (Google Cloud 프로젝트 소유 계정으로 로그인)
 2. 아래 복붙용 영문 답변을 그대로 입력해 제출하면 됩니다:
 
-- **Project Number / Project ID**: Google Cloud Console 대시보드에서 복사
-- **App / Service URL**: `https://<본인GitHub아이디>.github.io/<저장소이름>/`
-- **Privacy Policy URL**: `https://<본인GitHub아이디>.github.io/<저장소이름>/privacy.html`
+- **Project Number / Project ID**: Google Cloud Console 대시보드(https://console.cloud.google.com/home/dashboard)에서 복사
+- **App / Service URL**: `https://coupdetat1541.github.io/kr-shorts-pipeline/`
+- **Privacy Policy URL**: `https://coupdetat1541.github.io/kr-shorts-pipeline/privacy.html`
+- **Terms of Service URL**: `https://coupdetat1541.github.io/kr-shorts-pipeline/terms.html`
 - **Which API scopes do you use?**: `https://www.googleapis.com/auth/youtube.upload`
 - **Are you requesting a quota increase or only compliance audit for public uploads?**:
   - `Compliance audit only (to remove the unverified API private-upload restriction). Standard 10,000 daily quota is sufficient (1 video/day).`
