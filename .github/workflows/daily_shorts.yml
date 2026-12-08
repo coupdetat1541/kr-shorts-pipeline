@@ -32,28 +32,51 @@ jobs:
     timeout-minutes: 25
 
     steps:
+      - name: Check scheduled pause dates (KST)
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "Manual run (${{ github.event_name }}) -> proceeding."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          TODAY_KST="$(TZ=Asia/Seoul date +%Y-%m-%d)"
+          echo "Today (KST): $TODAY_KST"
+          if [[ "$TODAY_KST" == "2026-12-09" || "$TODAY_KST" == "2026-12-10" || "$TODAY_KST" == "2026-12-11" ]]; then
+            echo "Paused date ($TODAY_KST). Automatic uploads resume on 2026-12-12 (0 API cost)."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Active schedule date ($TODAY_KST). Proceeding with daily upload."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up Python 3.12
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
 
       - name: Install CJK fonts (Japanese & Korean Hangul) and ffmpeg
+        if: steps.gate.outputs.should_run == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk ffmpeg
 
       - name: Install Python dependencies
+        if: steps.gate.outputs.should_run == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
       - name: Run Shorts generation & upload pipeline
+        if: steps.gate.outputs.should_run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -81,7 +104,7 @@ jobs:
           python main.py $ARGS
 
       - name: Upload run artifacts (script, summary, video)
-        if: always()
+        if: always() && steps.gate.outputs.should_run == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: shorts-output-${{ github.run_number }}
@@ -93,7 +116,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Commit updated published history to prevent duplicates
-        if: success() && inputs.dry_run != true
+        if: success() && steps.gate.outputs.should_run == 'true' && inputs.dry_run != true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
