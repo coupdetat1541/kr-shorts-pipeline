@@ -95,10 +95,10 @@ Follow EVERY rule below with zero exceptions:
    - `title`: Punchy, memorable Japanese headline ideal for 2 big bold lines at the top of the video (12–24 characters, e.g., 「韓国入国審査の超効率アルゴリズム」「韓国カフェの荷物席確保ルール」). No hype clickbait, no exclamation marks.
    - `narration_ja`: Crisp, objective news-anchor / observational report Japanese (e.g., 「観察記録。韓国の〜」「〜という行動が確認されている」「〜が一般的である」). No greetings ("こんにちは！", "チャンネル登録してね"), no exclamation marks (`!` or `！`).
 2. LENGTH & CLOSING KOREAN LESSON:
-   - `narration_ja` MUST be around 135 Japanese characters total (strictly between 120 and 165 characters excluding spaces) so that spoken Japanese news narration (~21–23s) + 2x Korean pronunciation (~3.8s) + 2.8s Levelup fits tightly inside ~29–30 seconds and aligns 1:1 with the 30-second 3-act story video.
+   - `narration_ja` MUST be tight and punchy—around 85 Japanese characters total (strictly between 65 and 115 characters excluding spaces) so that spoken Japanese news narration (~12–14s) + 2x Korean pronunciation (~3.0s) + 2.8s Levelup fits crisply inside **~18–20 seconds** and aligns 1:1 with the single continuous 15-second story video (high Shorts completion rate!).
    - Structure `narration_ja` as:
-     (a) Main cultural/lifestyle observation (~95–130 chars)
-     (b) Final 1–2 sentences (~30–45 chars) teaching ONE practical Korean word/phrase directly linked to the topic in the same calm report tone, writing the Korean pronunciation in Katakana inside `narration_ja` so Japanese TTS reads it cleanly (e.g., 「なお、この場面の韓国語は『セビョク ペソン』。『早朝配送』という意味である。」).
+     (a) Main cultural/lifestyle observation (~45–75 chars, 1–2 crisp sentences)
+     (b) Final 1–2 short sentences (~22–38 chars) teaching ONE practical Korean word/phrase directly linked to the topic in the same calm report tone, writing the Korean pronunciation in Katakana inside `narration_ja` so Japanese TTS reads it cleanly (e.g., 「今日の韓国語は『セビョク ペソン』。『早朝配送』という意味である。」).
 3. OBSERVATION HUD NOTES (`observation_notes`):
    - Provide exactly 3 crisp, concise data-report bullet points in Japanese for the on-screen `Observations:` HUD overlay (each 6–18 characters, e.g., ["対象: カフェ席確保", "放置物: PC・バッグ", "移動事例: 極めて少数"]).
 4. KOREAN EXPRESSION OBJECT (`korean_expression`):
@@ -126,18 +126,17 @@ Follow EVERY rule below with zero exceptions:
    - Strictly forbidden examples: 「日本では〜」「日本と違って」「日本と比べて」「日本より」「日本人」「日韓」「我が国」「国内では」「Japan」.
    - Describe Korean phenomena purely as standalone observations.
 7. SUBTITLES (`subtitles`):
-   - Split the core flow of `narration_ja` into 6 to 10 short on-screen telop strings in Japanese (using Japanese/Katakana cleanly, e.g., 「韓国語：シンサン」, since Hangul is displayed prominently on the closing vocabulary card), ending with 1–2 lines introducing the Korean expression and its meaning.
+   - Split the core flow of `narration_ja` into 4 to 7 short on-screen telop strings in Japanese (using Japanese/Katakana cleanly, e.g., 「韓国語：シンサン」, since Hangul is displayed prominently on the closing vocabulary card), ending with 1–2 lines introducing the Korean expression and its meaning.
    - Keep each item concise (ideally 8–16 characters, maximum 22 characters) for vertical 9:16 mobile viewing.
-8. 3-ACT CONTINUOUS MARSHMALLOW STORYBOARD (`video_story_acts` & `bg_video_prompt` & `bg_image_prompt`):
+8. SELF-CONTAINED 15-SECOND 3-BEAT MARSHMALLOW STORYBOARD (`bg_video_prompt` & `video_story_acts` & `bg_image_prompt`):
    - Write all visual prompts in English for vertical 9:16 cinematic hybrid live-action CGI footage set in authentic modern South Korea (35mm lens, shallow depth of field, realistic lighting and shadows).
-   - Design ONE fresh, topic-specific, start-to-finish ~30-second mini-story starring the EXACT compact 3D plump wide rounded-square (~1:1 square, NEVER tall narrow cylinder/sausage) matte off-white marshmallow character from the reference image (**single white rounded-square block = entire head+body (~65% height), short matte-black rubber-hose arms directly from lower sides, short matte-black legs (~35% height) directly from bottom, NO human neck/shoulders/torso, NEVER a human body with a marshmallow head; completely smooth flat white face with NO nose, NO eyebrows, NO ears—ONLY two sculpted protruding 3D half-lidded deadpan eyes and tiny recessed horizontal mouth; strictly gender-neutral and ageless, bare face, NO glasses/sunglasses, NO hair/makeup/facial hair**, always referred to neutrally as "the marshmallow") directly experiencing THIS EXACT topic's Korean cultural phenomenon—tailoring locations, props, camera framing, and proportion-safe unisex accessory transitions strictly to the given topic!
-   - `video_story_acts` MUST contain exactly **3 continuous sequential acts** forming ONE unbroken cause-and-effect mini-story about the SINGLE chosen topic (NEVER abandon an action/prop from Act 1 or teleport to an unrelated venue/topic in Act 2–3!):
-     * Act 1 (`video_story_acts[0]`, 15s, `[0-5s]`, `[5-10s]`, `[10-15s]`): Topic-specific opening & setup directly in the topic's setting (e.g., if the topic is dawn delivery: waking up before sunrise, picking up the parcel at the front door, bringing the box to the kitchen table).
-     * Act 2 (`video_story_acts[1]`, +10s direct causal continuation, `[0-5s]`, `[5-10s]`): MUST directly continue the EXACT action and props from the end of Act 1 in logical cause-and-effect order (e.g., unboxing those exact dawn-delivery groceries, placing items in the fridge, cooking and eating a quick warm breakfast at home—NEVER cutting away to an unrelated restaurant!).
-     * Act 3 (`video_story_acts[2]`, +5s logical resolution & signature ending, `[0-5s]`): `[0-2.5s]` Natural satisfying resolution to that EXACT same storyline (e.g., finishing the homemade breakfast / taking a satisfied bite / stepping out with ONLY a simple knit beanie on top of its head, tiny boots on its black feet, and carrying a small tote bag in one black hand—with its white marshmallow cube 100% bare and unchanged in proportion, NO scarf, NO crossbody strap, NO coat). `[2.5-5s]` **MANDATORY SIGNATURE ENDING**: In the final 2.5 seconds, the marshmallow smoothly turns directly toward the camera, maintains its iconic deadpan half-lidded expression (still smooth flat bare face with NO nose/eyebrows/glasses), and raises one matte-black hand in a crisp, clear thumbs-up gesture directly to the viewer (leaving clean open headroom above its square head for the golden `+1` pop-up).
-   - Every act must connect seamlessly to the previous act (same storyline, consistent props, logical progression, zero jarring topic jumps). Always keep the marshmallow gender-neutral, ageless, and bare-faced with NO glasses or sunglasses in every act.
-   - `bg_video_prompt`: Copy Act 1 (`video_story_acts[0]`) for compatibility.
-   - Keep the upper third softly clear for the big title and bottom quarter uncluttered for subtitles. Specify in every act: No dialogue, no overlaid text, no HUD, no subtitles, no watermarks.
+   - Design ONE fresh, topic-specific, start-to-finish **15-second continuous mini-story** starring the EXACT compact 3D plump wide rounded-square (~1:1 square, NEVER tall narrow cylinder/sausage) matte off-white marshmallow character from the reference image (**single white rounded-square block = entire head+body (~65% height), short matte-black rubber-hose arms directly from lower sides, short matte-black legs (~35% height) directly from bottom, NO human neck/shoulders/torso, NEVER a human body with a marshmallow head; completely smooth flat white face with NO nose, NO eyebrows, NO ears—ONLY two sculpted protruding 3D half-lidded deadpan eyes and tiny recessed horizontal mouth; strictly gender-neutral and ageless, bare face, NO glasses/sunglasses, NO hair/makeup/facial hair**, always referred to neutrally as "the marshmallow") directly experiencing THIS EXACT topic's Korean cultural phenomenon—tailoring locations, props, camera framing, and proportion-safe unisex accessories strictly to the given topic!
+   - `bg_video_prompt` (and `video_story_acts[0]`) MUST be a **complete, self-contained 15-second 3-beat story** inside ONE unbroken clip:
+     * `[0-5s]` Opening & discovery directly in the topic's authentic South Korean setting.
+     * `[5-11s]` Core hands-on cultural action/experience directly illustrating the narration's main observation with logical cause-and-effect continuity.
+     * `[11-15s]` **MANDATORY SIGNATURE ENDING**: Satisfying resolution, then in the final 3 seconds the marshmallow smoothly turns directly toward the camera with its iconic deadpan half-lidded expression (still smooth flat bare face with NO nose/eyebrows/glasses) and raises one matte-black hand in a crisp, clear **thumbs-up** gesture directly to the viewer (leaving generous open headroom above its square head for the golden `+1` pop-up!).
+   - Put that exact complete 15-second prompt in `bg_video_prompt` AND `video_story_acts[0]` (you may also include short optional continuation beats in `video_story_acts[1..2]` for schema compatibility, always ending with the camera-facing thumbs-up).
+   - Keep the upper third softly clear for the big title and bottom quarter uncluttered for subtitles. Specify: No dialogue, no overlaid text, no HUD, no subtitles, no watermarks.
    - `bg_image_prompt` (fallback still): Matching 9:16 cinematic photograph with main subject center-left and bottom-right empty space. No overlaid text, no HUD, no watermarks.
 9. TAGS (`tags`):
    - Provide 5 to 8 concise relevant tags (e.g., "韓国", "韓国文化", "韓国語", "韓国語勉強", "観察記録", "Shorts"). No Japan-related tags.
@@ -289,9 +288,10 @@ def validate_script(script: ShortsScript, settings: Settings) -> ValidationResul
         violations.append(
             "[bg_video_prompt] 마시마로 주인공의 9:16 1막 영상 프롬프트가 누락되었거나 너무 짧습니다."
         )
-    if len(script.video_story_acts) < 3:
+    min_acts = 3 if (settings.gemini_video_auto_match_duration or settings.gemini_video_extend_turns >= 2) else 1
+    if len(script.video_story_acts) < min_acts:
         violations.append(
-            f"[video_story_acts] 30초 연속 스토리를 위해 3막(기·승·결) 영상 프롬프트가 필요합니다 (현재 {len(script.video_story_acts)}개)."
+            f"[video_story_acts] 최소 {min_acts}개의 영상 스토리 프롬프트가 필요합니다 (현재 {len(script.video_story_acts)}개)."
         )
 
     # 6. Tags checks
@@ -325,7 +325,7 @@ def _build_user_prompt(
         "- 필수 조건 2: 나레이션 마지막 1~2문장에 주제와 직결된 실용 한국어 1표현(카타카나 발음 + 일본어 뜻)을 교육하는 마무리 포함 (`korean_expression` 필드에도 동일 표현 기입).\n"
         "- 필수 조건 3: 화면 중앙 `Observations:` HUD용 짧은 관찰 포인트 3개(`observation_notes`) 작성.\n"
         "- 필수 조건 4 (비율 보존 소품만 허용 — 목/어깨/몸통 착용물 절대 금지): 마시마로는 목·어깨·몸통이 없는 **순백 사각 본체(65%) + 짧은 검은 팔다리(35%) 1.5등신 비율**을 1~3막 끝까지 유지해야 합니다. **목도리(scarf)·크로스백(crossbody)·백팩 메기·앞치마·코트·자켓·파자마·옷 일체·안경 절대 금지**! 오직 비율이 변하지 않는 **① 머리 위 모자(비니·캡·버킷햇) ② 발 신발(슬리퍼·운동화·미니부츠) ③ 손에 드는 소품(손잡이 잡고 드는 토트백·우산·컵·핫팩)** 만 영어로 지정하세요(`character_outfit_prompt`, 예: 실내=작은 슬리퍼 → 외출=비니+미니부츠+손에 든 작은 토트백).\n"
-        "- 메인 영상 3막 스토리보드(`video_story_acts` 3개 + `bg_video_prompt`): 1.5등신 아담한 비율(흰 둥근사각 본체+짧은 검은 튜브 팔다리, 인간 몸통 없음, 맨얼굴·안경/코/눈썹 없음)을 끝까지 유지하는 3D 마시마로 캐릭터가 이번 주제에 맞는 실제 한국 공간에서 **도입/발견(1막 15초) → 핵심 체험/전개(2막 +10초 연장) → 마무리/결과 및 엔딩(3막 +5초 연장)**까지 총 30초 하나의 완성된 스토리를 끊김 없이 연기하도록 작성하세요. **3막 마지막 2.5초(`+1` 연출 타이밍)에는 반드시 마시마로가 카메라 정면을 바라보며 특유의 무심한 반감긴 눈 표정으로 한쪽 검은 손을 들어 시청자에게 또렷하게 따봉(thumbs-up)을 날리며 마무리**하도록 작성하세요 (대화/오버레이 텍스트/HUD 금지, 상단 타이틀·머리 위 `+1`·하단 자막 여백 확보).\n"
+        "- 메인 영상 15초 단일 완결 스토리보드(`bg_video_prompt` 및 `video_story_acts[0]`): 1.5등신 아담한 비율(흰 둥근사각 본체+짧은 검은 튜브 팔다리, 인간 몸통 없음, 맨얼굴·안경/코/눈썹 없음)을 끝까지 유지하는 3D 마시마로 캐릭터가 이번 주제에 맞는 실제 한국 공간에서 **`[0-5s]` 도입/발견 → `[5-11s]` 핵심 체험 → `[11-15s]` 마무리 및 카메라 정면 응시 + 한쪽 검은 손 따봉(thumbs-up)** 까지 하나의 끊김 없는 15초 완결 영상으로 연기하도록 작성하세요 (대화/오버레이 텍스트/HUD 금지, 상단 타이틀·머리 위 `+1`·하단 자막 여백 확보).\n"
         "- 배경 이미지 프롬프트(`bg_image_prompt`): 폴백용 9:16 세로 실사 한국 현장 사진, 주요 피사체 좌측/중앙좌측, 우측 하단(bottom-right) 여백 확보, 텍스트/HUD 금지.\n"
     )
 

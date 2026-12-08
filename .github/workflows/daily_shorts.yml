@@ -2,8 +2,8 @@ name: Daily YouTube Shorts Pipeline
 
 on:
   schedule:
-    # Runs daily at 10:00 UTC = 19:00 KST/JST (prime evening Shorts slot)
-    - cron: "0 10 * * *"
+    # Runs Mon–Fri (5x/week) at 10:15 UTC = 19:15 KST/JST (avoids :00 queue lag, fits 360p 15s budget comfortably)
+    - cron: "15 10 * * 1-5"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -32,51 +32,28 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - name: Check scheduled pause dates (KST)
-        id: gate
-        run: |
-          if [ "${{ github.event_name }}" != "schedule" ]; then
-            echo "Manual run (${{ github.event_name }}) -> proceeding."
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          TODAY_KST="$(TZ=Asia/Seoul date +%Y-%m-%d)"
-          echo "Today (KST): $TODAY_KST"
-          if [[ "$TODAY_KST" == "2026-12-09" || "$TODAY_KST" == "2026-12-10" || "$TODAY_KST" == "2026-12-11" ]]; then
-            echo "Paused date ($TODAY_KST). Automatic uploads resume on 2026-12-12 (0 API cost)."
-            echo "should_run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Active schedule date ($TODAY_KST). Proceeding with daily upload."
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Checkout repository
-        if: steps.gate.outputs.should_run == 'true'
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up Python 3.12
-        if: steps.gate.outputs.should_run == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
 
       - name: Install CJK fonts (Japanese & Korean Hangul) and ffmpeg
-        if: steps.gate.outputs.should_run == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk ffmpeg
 
       - name: Install Python dependencies
-        if: steps.gate.outputs.should_run == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
       - name: Run Shorts generation & upload pipeline
-        if: steps.gate.outputs.should_run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -89,12 +66,14 @@ jobs:
           DYNAMIC_CHARACTER_ENABLED: ${{ vars.DYNAMIC_CHARACTER_ENABLED || 'false' }}
           SHOW_OVERLAY_MASCOT: ${{ vars.SHOW_OVERLAY_MASCOT || 'false' }}
           CHARACTER_SPRITE_STYLE: ${{ vars.CHARACTER_SPRITE_STYLE || '3d' }}
-          NARRATION_MIN_CHARS: ${{ vars.NARRATION_MIN_CHARS || '115' }}
-          NARRATION_TARGET_CHARS: ${{ vars.NARRATION_TARGET_CHARS || '135' }}
-          NARRATION_MAX_CHARS: ${{ vars.NARRATION_MAX_CHARS || '165' }}
+          NARRATION_MIN_CHARS: ${{ vars.NARRATION_MIN_CHARS || '65' }}
+          NARRATION_TARGET_CHARS: ${{ vars.NARRATION_TARGET_CHARS || '85' }}
+          NARRATION_MAX_CHARS: ${{ vars.NARRATION_MAX_CHARS || '125' }}
           BG_MODE: ${{ vars.BG_MODE || 'video' }}
           GEMINI_VIDEO_RESOLUTION: ${{ vars.GEMINI_VIDEO_RESOLUTION || '360p' }}
           GEMINI_VIDEO_DURATION_SEC: ${{ vars.GEMINI_VIDEO_DURATION_SEC || '15' }}
+          GEMINI_VIDEO_AUTO_MATCH_DURATION: ${{ vars.GEMINI_VIDEO_AUTO_MATCH_DURATION || 'false' }}
+          GEMINI_VIDEO_EXTEND_TURNS: ${{ vars.GEMINI_VIDEO_EXTEND_TURNS || '0' }}
           RSS_FEED_URLS: ${{ vars.RSS_FEED_URLS || '' }}
         run: |
           ARGS=""
@@ -104,7 +83,7 @@ jobs:
           python main.py $ARGS
 
       - name: Upload run artifacts (script, summary, video)
-        if: always() && steps.gate.outputs.should_run == 'true'
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: shorts-output-${{ github.run_number }}
@@ -116,7 +95,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Commit updated published history to prevent duplicates
-        if: success() && steps.gate.outputs.should_run == 'true' && inputs.dry_run != true
+        if: success() && inputs.dry_run != true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

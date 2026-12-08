@@ -178,10 +178,10 @@ class Settings:
         default_factory=lambda: _parse_int_env("GEMINI_VIDEO_DURATION_SEC", 15)
     )
     gemini_video_auto_match_duration: bool = field(
-        default_factory=lambda: _parse_bool_env("GEMINI_VIDEO_AUTO_MATCH_DURATION", True)
+        default_factory=lambda: _parse_bool_env("GEMINI_VIDEO_AUTO_MATCH_DURATION", False)
     )
     gemini_video_extend_turns: int = field(
-        default_factory=lambda: _parse_int_env("GEMINI_VIDEO_EXTEND_TURNS", 2)
+        default_factory=lambda: _parse_int_env("GEMINI_VIDEO_EXTEND_TURNS", 0)
     )
     bg_video_ambient_volume: float = field(
         default_factory=lambda: _parse_float_env("BG_VIDEO_AMBIENT_VOLUME", 0.0)
@@ -230,15 +230,15 @@ class Settings:
         default_factory=lambda: _parse_int_env("RSS_LOOKBACK_DAYS", 7)
     )
 
-    # Narration & Script constraints (calibrated for ~28-30s total with Alnilam + 2x Korean + 1.5s Levelup)
+    # Narration & Script constraints (calibrated for ~18-20s crisp single-turn 15s Shorts: ~13s voice + ~3s KR + ~2.8s Levelup)
     narration_min_chars: int = field(
-        default_factory=lambda: _parse_int_env("NARRATION_MIN_CHARS", 120)
+        default_factory=lambda: _parse_int_env("NARRATION_MIN_CHARS", 65)
     )
     narration_max_chars: int = field(
-        default_factory=lambda: _parse_int_env("NARRATION_MAX_CHARS", 175)
+        default_factory=lambda: _parse_int_env("NARRATION_MAX_CHARS", 125)
     )
     narration_target_chars: int = field(
-        default_factory=lambda: _parse_int_env("NARRATION_TARGET_CHARS", 145)
+        default_factory=lambda: _parse_int_env("NARRATION_TARGET_CHARS", 85)
     )
     script_max_retries: int = field(
         default_factory=lambda: _parse_int_env("SCRIPT_MAX_RETRIES", 3)

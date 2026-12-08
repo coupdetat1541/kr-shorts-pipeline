@@ -116,6 +116,7 @@ def build_final_video_prompt(
     *,
     has_character_ref: bool = False,
     outfit_prompt: Optional[str] = None,
+    include_thumbs_up_ending: bool = False,
 ) -> str:
     """Reinforce character-reference binding, outfit details, and no-dialogue/no-text rules."""
     cleaned = bg_video_prompt.strip()
@@ -151,6 +152,13 @@ def build_final_video_prompt(
 
     parts.append(cleaned)
     lowered = cleaned.lower()
+    if include_thumbs_up_ending and not any(tok in lowered for tok in ("thumbs-up", "thumbs up")):
+        parts.append(
+            "SIGNATURE ENDING (final 3 seconds): The marshmallow smoothly turns directly to face the camera "
+            "with its iconic deadpan half-lidded expression (smooth bare white face, NO nose, NO eyebrows, NO glasses) "
+            "and raises one matte-black hand in a crisp, clear thumbs-up gesture directly toward the viewer, "
+            "keeping generous open headroom right above its square head."
+        )
     if not ("no dialogue" in lowered and "no watermark" in lowered):
         parts.append(_VIDEO_GUARDRAIL)
 
@@ -240,11 +248,6 @@ class BackgroundVideoGenerator:
 
         acts = [a.strip() for a in (story_acts or []) if a and a.strip()]
         act1_raw = acts[0] if acts else bg_video_prompt
-        final_act1_prompt = build_final_video_prompt(
-            act1_raw,
-            has_character_ref=has_ref,
-            outfit_prompt=outfit_prompt,
-        )
         target_path = (output_path or (self.settings.output_dir / "bg_video.mp4")).resolve()
 
         res = (resolution or self.settings.gemini_video_resolution).strip().lower()
@@ -269,6 +272,13 @@ class BackgroundVideoGenerator:
                 ext_d = min(10, remaining)
                 turn_durations.append(ext_d)
                 remaining -= ext_d
+
+        final_act1_prompt = build_final_video_prompt(
+            act1_raw,
+            has_character_ref=has_ref,
+            outfit_prompt=outfit_prompt,
+            include_thumbs_up_ending=(len(turn_durations) == 1),
+        )
 
         client = self._get_client()
         input_parts: List[dict] = []
