@@ -272,22 +272,138 @@ def compute_smooth_mouth_blends(states: Sequence[bool], transition_frames: int =
     return blends
 
 
+def _compute_audio_snapped_boundaries(
+    weights: Sequence[float],
+    voice_duration: float,
+    voice_audio_path: Path,
+    *,
+    lead_sec: float = 0.22,
+    sample_rate: int = 16000,
+    hop_sec: float = 0.025,
+) -> Optional[List[float]]:
+    """Align internal subtitle switch points to real voiced activity & natural breath pauses in `voice.mp3`.
+
+    Eliminates trailing-silence drag and snaps each telop transition slightly ahead (`lead_sec`) of the
+    narrator's breath pause so subtitles feel crisp and synchronized rather than lagging behind speech.
+    """
+    n_cues = len(weights)
+    if n_cues <= 1:
+        return []
+
+    try:
+        samples = extract_mono_pcm(voice_audio_path, sample_rate=sample_rate)
+    except Exception:
+        return None
+    if samples.size < int(sample_rate * 0.4):
+        return None
+
+    hop = max(1, int(round(sample_rate * hop_sec)))
+    n_frames = max(1, samples.size // hop)
+    trimmed = samples[: n_frames * hop].reshape(n_frames, hop)
+    rms = np.sqrt(np.mean(trimmed * trimmed, axis=1))
+    peak = float(np.percentile(rms, 95))
+    if peak < 0.01:
+        return None
+
+    # Active speech threshold & exact active speech span [speech_start, speech_end]
+    thresh = max(0.008, peak * 0.10)
+    voiced = rms >= thresh
+    voiced_indices = np.flatnonzero(voiced)
+    if voiced_indices.size < 4:
+        return None
+
+    start_idx = int(voiced_indices[0])
+    end_idx = int(voiced_indices[-1]) + 1
+
+    # Cumulative voiced density across active speech so internal pauses don't push later subtitles late
+    active_voiced = voiced[start_idx:end_idx].astype(np.float32)
+    # Give tiny floor weight (0.12) to silence frames so timing never collapses across long pauses
+    frame_weights = np.where(active_voiced > 0.5, 1.0, 0.12)
+    cum_w = np.cumsum(frame_weights)
+    total_audio_w = float(cum_w[-1])
+    if total_audio_w <= 0.0:
+        return None
+
+    # Detect natural pause dips (low-RMS valleys >= 75ms) to snap transitions cleanly onto breath gaps
+    smooth_rms = np.convolve(rms, np.array([0.2, 0.6, 0.2], dtype=np.float32), mode="same")
+    pause_thresh = max(0.008, peak * 0.14)
+
+    total_text_w = sum(weights)
+    boundaries: List[float] = []
+    cum_text = 0.0
+    min_seg = 0.55
+
+    for idx in range(n_cues - 1):
+        cum_text += weights[idx]
+        target_frac = cum_text / total_text_w
+        rel_frame = int(np.searchsorted(cum_w, target_frac * total_audio_w))
+        center_frame = min(n_frames - 1, start_idx + rel_frame)
+        t_target = center_frame * hop_sec
+
+        # Search [-0.70s, +0.45s] around t_target (biased slightly earlier for snappy Shorts feel)
+        lo_f = max(start_idx + 1, int(round((t_target - 0.70) / hop_sec)))
+        hi_f = min(end_idx - 1, int(round((t_target + 0.45) / hop_sec)))
+
+        snapped_t = t_target
+        if hi_f > lo_f:
+            window = smooth_rms[lo_f : hi_f + 1]
+            # Prefer a genuine breath-pause valley (<= pause_thresh) closest to t_target (slight early preference)
+            pause_rel = np.flatnonzero(window <= pause_thresh)
+            if pause_rel.size > 0:
+                # Score each pause frame by closeness to (t_target - 0.10s) and quietness
+                abs_frames = lo_f + pause_rel
+                times = abs_frames * hop_sec
+                scores = np.abs(times - (t_target - 0.10)) + (window[pause_rel] / max(peak, 1e-5)) * 0.4
+                best_pos = int(np.argmin(scores))
+                snapped_t = float(times[best_pos])
+            else:
+                # Otherwise snap to the lowest-energy dip in the search window
+                best_rel = int(np.argmin(window))
+                snapped_t = float((lo_f + best_rel) * hop_sec)
+
+        # Apply subtle anticipation lead so telop lands cleanly as the next phrase begins (never lags!)
+        t_boundary = max(0.0, snapped_t - lead_sec)
+        prev_t = boundaries[-1] if boundaries else 0.0
+        remaining_cues = (n_cues - 1) - idx
+        max_allowed = max(prev_t + min_seg, voice_duration - remaining_cues * min_seg)
+        t_boundary = min(max_allowed, max(prev_t + min_seg, t_boundary))
+        boundaries.append(round(t_boundary, 4))
+
+    return boundaries
+
+
 def allocate_subtitle_timings(
     subtitles: Sequence[str],
     voice_duration: float,
+    *,
+    voice_audio_path: Optional[Path] = None,
+    lead_sec: float = 0.22,
 ) -> List[SubtitleCue]:
-    """Distribute subtitles sequentially over [0, voice_duration] weighted by char length."""
+    """Distribute subtitles sequentially over [0, voice_duration], snapping to speech pauses when audio is available."""
     cleaned = [line.strip() for line in subtitles if line and line.strip()]
     if not cleaned or voice_duration <= 0:
         return []
 
     weights: List[float] = []
     for line in cleaned:
-        punct_bonus = sum(1.5 for ch in line if ch in "。、！？：")
+        punct_bonus = sum(1.0 for ch in line if ch in "。、！？")
         weights.append(max(4.0, float(len(line)) + punct_bonus))
 
-    total_weight = sum(weights)
+    boundaries: Optional[List[float]] = None
+    if voice_audio_path is not None and voice_audio_path.is_file():
+        boundaries = _compute_audio_snapped_boundaries(
+            weights, voice_duration, voice_audio_path, lead_sec=lead_sec
+        )
+
     cues: List[SubtitleCue] = []
+    if boundaries is not None and len(boundaries) == len(cleaned) - 1:
+        starts = [0.0] + boundaries
+        ends = boundaries + [round(voice_duration, 4)]
+        for line, st, en in zip(cleaned, starts, ends):
+            cues.append(SubtitleCue(text=line, start_sec=round(st, 4), end_sec=round(en, 4)))
+        return cues
+
+    total_weight = sum(weights)
     cursor = 0.0
     for idx, (line, weight) in enumerate(zip(cleaned, weights)):
         seg_len = voice_duration * (weight / total_weight)
@@ -1275,7 +1391,7 @@ class VideoComposer:
                 kr_lip_states, kr_voice_env, kr_mouth_blends = [], [], []
                 lip_open_ratio = 0.0
 
-            cues = allocate_subtitle_timings(subtitles, voice_duration)
+            cues = allocate_subtitle_timings(subtitles, voice_duration, voice_audio_path=voice_audio_path)
             bg_kind = f"hero_video({bg_video_path.name})" if bg_video_path else f"still_ken_burns({bg_image_path.name})"
             logger.info(
                 "Timeline ready [%s | overlay_mascot=%s]: voice=%.2fs + korean_2x=%.2fs + levelup=%.2fs -> total=%.2fs | cues=%d",

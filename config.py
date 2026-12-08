@@ -172,7 +172,7 @@ class Settings:
         default_factory=lambda: os.getenv("GEMINI_VIDEO_MODEL", "gemini-omni-1.2-flash").strip()
     )
     gemini_video_resolution: str = field(
-        default_factory=lambda: os.getenv("GEMINI_VIDEO_RESOLUTION", "720p").strip().lower()
+        default_factory=lambda: os.getenv("GEMINI_VIDEO_RESOLUTION", "360p").strip().lower()
     )
     gemini_video_duration_sec: int = field(
         default_factory=lambda: _parse_int_env("GEMINI_VIDEO_DURATION_SEC", 15)

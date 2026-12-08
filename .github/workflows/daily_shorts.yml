@@ -70,7 +70,7 @@ jobs:
           NARRATION_TARGET_CHARS: ${{ vars.NARRATION_TARGET_CHARS || '135' }}
           NARRATION_MAX_CHARS: ${{ vars.NARRATION_MAX_CHARS || '165' }}
           BG_MODE: ${{ vars.BG_MODE || 'video' }}
-          GEMINI_VIDEO_RESOLUTION: ${{ vars.GEMINI_VIDEO_RESOLUTION || '720p' }}
+          GEMINI_VIDEO_RESOLUTION: ${{ vars.GEMINI_VIDEO_RESOLUTION || '360p' }}
           GEMINI_VIDEO_DURATION_SEC: ${{ vars.GEMINI_VIDEO_DURATION_SEC || '15' }}
           RSS_FEED_URLS: ${{ vars.RSS_FEED_URLS || '' }}
         run: |
