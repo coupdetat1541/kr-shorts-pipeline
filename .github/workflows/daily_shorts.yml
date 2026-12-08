@@ -2,8 +2,8 @@ name: Daily YouTube Shorts Pipeline
 
 on:
   schedule:
-    # Runs Mon–Fri (5x/week) at 10:15 UTC = 19:15 KST/JST (avoids :00 queue lag, fits 360p 15s budget comfortably)
-    - cron: "15 10 * * 1-5"
+    # Triggers daily at 10:15 UTC = 19:15 KST/JST (Dec 2026: Mon-Fri only to fit remaining credit; Jan 2027+: daily 1/day)
+    - cron: "15 10 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -32,28 +32,52 @@ jobs:
     timeout-minutes: 25
 
     steps:
+      - name: Check schedule policy (Dec 2026 Mon-Fri -> Jan 2027+ Daily)
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "Manual run (${{ github.event_name }}) -> proceeding."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          YM_KST="$(TZ=Asia/Seoul date +%Y-%m)"
+          DOW_KST="$(TZ=Asia/Seoul date +%u)" # 1=Mon .. 5=Fri, 6=Sat, 7=Sun
+          echo "KST Month: $YM_KST | Day-of-week: $DOW_KST"
+          if [[ "$YM_KST" == "2026-12" && "$DOW_KST" -ge 6 ]]; then
+            echo "December 2026 weekend -> skipping to stay within remaining Dec credit (0 API cost). Daily mode starts Jan 2027."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Active schedule -> proceeding with upload."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up Python 3.12
+        if: steps.gate.outputs.should_run == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
 
       - name: Install CJK fonts (Japanese & Korean Hangul) and ffmpeg
+        if: steps.gate.outputs.should_run == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk ffmpeg
 
       - name: Install Python dependencies
+        if: steps.gate.outputs.should_run == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
       - name: Run Shorts generation & upload pipeline
+        if: steps.gate.outputs.should_run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -83,7 +107,7 @@ jobs:
           python main.py $ARGS
 
       - name: Upload run artifacts (script, summary, video)
-        if: always()
+        if: always() && steps.gate.outputs.should_run == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: shorts-output-${{ github.run_number }}
@@ -95,7 +119,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Commit updated published history to prevent duplicates
-        if: success() && inputs.dry_run != true
+        if: success() && steps.gate.outputs.should_run == 'true' && inputs.dry_run != true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
