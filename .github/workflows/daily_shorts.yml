@@ -1,10 +1,8 @@
 name: Daily YouTube Shorts Pipeline
 
 on:
-  schedule:
-    # Triggers early at 07:17 UTC = 16:17 KST/JST (~2h40m BEFORE 19:00 so GitHub cron jitter never misses 19:00 sharp!)
-    # Dec 2026: Mon-Fri only to fit remaining credit; Jan 2027+: daily 1/day
-    - cron: "17 7 * * *"
+  # Triggered reliably at 16:17 KST sharp by external cron-job.org (via workflow_dispatch API)
+  # to avoid GitHub's free cron jitter/drops, and uploads ahead of YouTube's exact 19:00:00 KST publishAt.
   workflow_dispatch:
     inputs:
       dry_run:
@@ -12,14 +10,19 @@ on:
         type: boolean
         default: false
       privacy_status:
-        description: "YouTube privacy status override (use 'scheduled' for exact 19:00:00 KST publish)"
+        description: "YouTube privacy override ('default' uses Repository Variable YOUTUBE_PRIVACY_STATUS)"
         type: choice
         options:
+          - default
           - private
           - scheduled
           - unlisted
           - public
-        default: private
+        default: default
+      scheduled_trigger:
+        description: "True when called by cron-job.org (applies Dec 2026 Mon-Fri -> Jan 2027+ Daily rule)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,14 +40,14 @@ jobs:
       - name: Check schedule policy (Dec 2026 Mon-Fri -> Jan 2027+ Daily)
         id: gate
         run: |
-          if [ "${{ github.event_name }}" != "schedule" ]; then
-            echo "Manual run (${{ github.event_name }}) -> proceeding."
+          if [ "${{ inputs.scheduled_trigger }}" != "true" ]; then
+            echo "Manual run -> proceeding immediately."
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           YM_KST="$(TZ=Asia/Seoul date +%Y-%m)"
           DOW_KST="$(TZ=Asia/Seoul date +%u)" # 1=Mon .. 5=Fri, 6=Sat, 7=Sun
-          echo "KST Month: $YM_KST | Day-of-week: $DOW_KST"
+          echo "Scheduled trigger (cron-job.org) | KST Month: $YM_KST | Day-of-week: $DOW_KST"
           if [[ "$YM_KST" == "2026-12" && "$DOW_KST" -ge 6 ]]; then
             echo "December 2026 weekend -> skipping to stay within remaining Dec credit (0 API cost). Daily mode starts Jan 2027."
             echo "should_run=false" >> "$GITHUB_OUTPUT"
@@ -85,7 +88,7 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          YOUTUBE_PRIVACY_STATUS: ${{ inputs.privacy_status || vars.YOUTUBE_PRIVACY_STATUS || 'private' }}
+          YOUTUBE_PRIVACY_STATUS: ${{ (inputs.privacy_status != '' && inputs.privacy_status != 'default') && inputs.privacy_status || vars.YOUTUBE_PRIVACY_STATUS || 'private' }}
           YOUTUBE_PUBLISH_TIME_KST: ${{ vars.YOUTUBE_PUBLISH_TIME_KST || '19:00' }}
           TTS_PROVIDER: ${{ vars.TTS_PROVIDER || 'gemini' }}
           GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || 'Alnilam' }}
