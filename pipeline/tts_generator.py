@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -13,9 +14,11 @@ from typing import Any, List, Optional, Sequence
 
 import imageio_ffmpeg
 from google import genai
+from google.genai import types
 from moviepy import AudioFileClip
 
 from config import Settings, load_settings
+from pipeline.vertex_client import create_genai_client, is_vertex_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +69,47 @@ def _transcode_to_mp3(source_bytes: bytes, source_ext: str, target_mp3: Path) ->
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
             raise RuntimeError(f"ffmpeg MP3 transcoding failed: {proc.stderr.strip()}")
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+def _transcode_pcm_to_mp3(
+    pcm_bytes: bytes,
+    target_mp3: Path,
+    *,
+    sample_rate: int = 24000,
+    channels: int = 1,
+) -> None:
+    """Convert raw signed 16-bit little-endian PCM bytes (`audio/L16`) to MP3 via bundled ffmpeg."""
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    target_mp3.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(suffix=".pcm", delete=False) as tmp:
+        tmp.write(pcm_bytes)
+        tmp_path = Path(tmp.name)
+
+    try:
+        cmd = [
+            ffmpeg_exe,
+            "-y",
+            "-f",
+            "s16le",
+            "-ar",
+            str(sample_rate),
+            "-ac",
+            str(channels),
+            "-i",
+            str(tmp_path),
+            "-codec:a",
+            "libmp3lame",
+            "-b:a",
+            "192k",
+            "-ar",
+            "44100",
+            str(target_mp3),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if proc.returncode != 0:
+            raise RuntimeError(f"ffmpeg PCM->MP3 transcoding failed: {proc.stderr.strip()}")
     finally:
         tmp_path.unlink(missing_ok=True)
 
@@ -147,6 +191,13 @@ class TTSGenerator:
     def _get_gemini_client(self) -> Any:
         if self._client is not None:
             return self._client
+        self._use_vertex = is_vertex_enabled(self.settings)
+        if self._use_vertex:
+            self._client = create_genai_client(
+                self.settings,
+                location=self.settings.vertex_regional_location,
+            )
+            return self._client
         self.settings.validate_gemini_key()
         # Gemini 3.8 TTS uses v1beta Interactions API
         self._client = genai.Client(
@@ -166,6 +217,68 @@ class TTSGenerator:
         client = self._get_gemini_client()
         selected_voice = (voice or self.settings.gemini_tts_voice).strip()
         selected_style = (style or self.settings.gemini_tts_style).strip()
+        use_vertex = getattr(self, "_use_vertex", False)
+
+        if use_vertex:
+            tts_model = self.settings.vertex_tts_model
+            logger.info(
+                "Generating TTS via Vertex AI (%s @ %s, voice=%s)...",
+                tts_model,
+                self.settings.vertex_regional_location,
+                selected_voice,
+            )
+            styled_prompt = (
+                f"Read the following text aloud naturally in a {selected_style} voice. "
+                f"Output ONLY the spoken text itself:\n{narration_ja}"
+                if selected_style
+                else narration_ja
+            )
+            resp = client.models.generate_content(
+                model=tts_model,
+                contents=styled_prompt,
+                config=types.GenerateContentConfig(
+                    response_modalities=["AUDIO"],
+                    speech_config=types.SpeechConfig(
+                        voice_config=types.VoiceConfig(
+                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=selected_voice)
+                        )
+                    ),
+                ),
+            )
+            audio_bytes: Optional[bytes] = None
+            mime_type = "audio/L16;codec=pcm;rate=24000"
+            for cand in getattr(resp, "candidates", None) or []:
+                for part in getattr(cand.content, "parts", None) or []:
+                    inline = getattr(part, "inline_data", None)
+                    if inline and getattr(inline, "data", None):
+                        audio_bytes = inline.data
+                        mime_type = str(getattr(inline, "mime_type", None) or mime_type)
+                        break
+                if audio_bytes:
+                    break
+            if not audio_bytes:
+                raise RuntimeError("Vertex AI TTS returned no inline audio bytes.")
+
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            lower_mime = mime_type.lower()
+            if "mp3" in lower_mime or "mpeg" in lower_mime:
+                output_path.write_bytes(audio_bytes)
+            elif "l16" in lower_mime or "pcm" in lower_mime:
+                rate_match = re.search(r"rate=(\d+)", lower_mime)
+                sr = int(rate_match.group(1)) if rate_match else 24000
+                _transcode_pcm_to_mp3(audio_bytes, output_path, sample_rate=sr)
+            else:
+                ext = ".wav" if "wav" in lower_mime else ".bin"
+                _transcode_to_mp3(audio_bytes, ext, output_path)
+
+            duration_sec = measure_audio_duration(output_path)
+            return AudioAsset(
+                path=output_path,
+                duration_sec=duration_sec,
+                provider="vertex-gemini",
+                voice=selected_voice,
+            )
+
         logger.info(
             "Generating TTS via Gemini (%s, voice=%s)...",
             self.settings.gemini_tts_model,

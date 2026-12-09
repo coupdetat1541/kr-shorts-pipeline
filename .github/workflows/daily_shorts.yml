@@ -37,11 +37,18 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - name: Check schedule policy (Dec 2026 Mon-Fri -> Jan 2027+ Daily)
+      - name: Check schedule policy (Vertex AI Free Credit -> Daily 7d/wk; API Key fallback -> Dec Mon-Fri)
         id: gate
+        env:
+          HAS_VERTEX_SECRET: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS_JSON != '' }}
         run: |
           if [ "${{ inputs.scheduled_trigger }}" != "true" ]; then
             echo "Manual run -> proceeding immediately."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$HAS_VERTEX_SECRET" = "true" ]; then
+            echo "Vertex AI Free Credit active -> running daily (7 days/week)."
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -49,7 +56,7 @@ jobs:
           DOW_KST="$(TZ=Asia/Seoul date +%u)" # 1=Mon .. 5=Fri, 6=Sat, 7=Sun
           echo "Scheduled trigger (cron-job.org) | KST Month: $YM_KST | Day-of-week: $DOW_KST"
           if [[ "$YM_KST" == "2026-12" && "$DOW_KST" -ge 6 ]]; then
-            echo "December 2026 weekend -> skipping to stay within remaining Dec credit (0 API cost). Daily mode starts Jan 2027."
+            echo "December 2026 weekend (API Key mode) -> skipping to stay within Dec card limit."
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           else
             echo "Active schedule -> proceeding with upload."
@@ -84,6 +91,8 @@ jobs:
       - name: Run Shorts generation & upload pipeline
         if: steps.gate.outputs.should_run == 'true'
         env:
+          GEMINI_BACKEND: ${{ vars.GEMINI_BACKEND || 'auto' }}
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS_JSON }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -96,11 +105,13 @@ jobs:
           DYNAMIC_CHARACTER_ENABLED: ${{ vars.DYNAMIC_CHARACTER_ENABLED || 'false' }}
           SHOW_OVERLAY_MASCOT: ${{ vars.SHOW_OVERLAY_MASCOT || 'false' }}
           CHARACTER_SPRITE_STYLE: ${{ vars.CHARACTER_SPRITE_STYLE || '3d' }}
-          NARRATION_MIN_CHARS: ${{ vars.NARRATION_MIN_CHARS || '65' }}
-          NARRATION_TARGET_CHARS: ${{ vars.NARRATION_TARGET_CHARS || '85' }}
-          NARRATION_MAX_CHARS: ${{ vars.NARRATION_MAX_CHARS || '125' }}
+          NARRATION_MIN_CHARS: ${{ vars.NARRATION_MIN_CHARS || '110' }}
+          NARRATION_TARGET_CHARS: ${{ vars.NARRATION_TARGET_CHARS || '135' }}
+          NARRATION_MAX_CHARS: ${{ vars.NARRATION_MAX_CHARS || '175' }}
           BG_MODE: ${{ vars.BG_MODE || 'video' }}
-          GEMINI_VIDEO_RESOLUTION: ${{ vars.GEMINI_VIDEO_RESOLUTION || '360p' }}
+          GEMINI_VIDEO_RESOLUTION: ${{ vars.GEMINI_VIDEO_RESOLUTION || '720p' }}
+          VERTEX_VIDEO_CLIP_DURATION_SEC: ${{ vars.VERTEX_VIDEO_CLIP_DURATION_SEC || '8' }}
+          VERTEX_VIDEO_CLIP_COUNT: ${{ vars.VERTEX_VIDEO_CLIP_COUNT || '3' }}
           GEMINI_VIDEO_DURATION_SEC: ${{ vars.GEMINI_VIDEO_DURATION_SEC || '15' }}
           GEMINI_VIDEO_AUTO_MATCH_DURATION: ${{ vars.GEMINI_VIDEO_AUTO_MATCH_DURATION || 'false' }}
           GEMINI_VIDEO_EXTEND_TURNS: ${{ vars.GEMINI_VIDEO_EXTEND_TURNS || '0' }}

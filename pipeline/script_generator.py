@@ -9,10 +9,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional, Sequence, Tuple
 
 from google import genai
+from google.genai import types
 from pydantic import ValidationError
 
 from config import Settings, load_settings
 from pipeline.models import NewsItem, ShortsScript
+from pipeline.vertex_client import create_genai_client, is_vertex_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -95,10 +97,10 @@ Follow EVERY rule below with zero exceptions:
    - `title`: Punchy, memorable Japanese headline ideal for 2 big bold lines at the top of the video (12–24 characters, e.g., 「韓国入国審査の超効率アルゴリズム」「韓国カフェの荷物席確保ルール」). No hype clickbait, no exclamation marks.
    - `narration_ja`: Crisp, objective news-anchor / observational report Japanese (e.g., 「観察記録。韓国の〜」「〜という行動が確認されている」「〜が一般的である」). No greetings ("こんにちは！", "チャンネル登録してね"), no exclamation marks (`!` or `！`).
 2. LENGTH & CLOSING KOREAN LESSON:
-   - `narration_ja` MUST be tight and punchy—around 85 Japanese characters total (strictly between 65 and 115 characters excluding spaces) so that spoken Japanese news narration (~12–14s) + 2x Korean pronunciation (~3.0s) + 2.8s Levelup fits crisply inside **~18–20 seconds** and aligns 1:1 with the single continuous 15-second story video (high Shorts completion rate!).
+   - `narration_ja` MUST match our full 28–30 second HD documentary Short pacing—around 135 Japanese characters total (strictly between 110 and 175 characters excluding spaces) so spoken Japanese narration (~20–23s) + 2x Korean pronunciation (~4.5s) + 2.8s Levelup totals **~28–30 seconds** seamlessly across our 3-act 24-second HD video.
    - Structure `narration_ja` as:
-     (a) Main cultural/lifestyle observation (~45–75 chars, 1–2 crisp sentences)
-     (b) Final 1–2 short sentences (~22–38 chars) teaching ONE practical Korean word/phrase directly linked to the topic in the same calm report tone, writing the Korean pronunciation in Katakana inside `narration_ja` so Japanese TTS reads it cleanly (e.g., 「今日の韓国語は『セビョク ペソン』。『早朝配送』という意味である。」).
+     (a) Vivid, informative cultural/lifestyle observation (~85–130 chars, 2–3 crisp sentences)
+     (b) Final 1–2 short sentences (~25–45 chars) teaching ONE practical Korean word/phrase directly linked to the topic in the same calm report tone, writing the Korean pronunciation in Katakana inside `narration_ja` so Japanese TTS reads it cleanly (e.g., 「今日の韓国語は『キムジャン』。『越冬用のキムチ作り』という意味である。」).
 3. OBSERVATION HUD NOTES (`observation_notes`):
    - Provide exactly 3 crisp, concise data-report bullet points in Japanese for the on-screen `Observations:` HUD overlay (each 6–18 characters, e.g., ["対象: カフェ席確保", "放置物: PC・バッグ", "移動事例: 極めて少数"]).
 4. KOREAN EXPRESSION OBJECT (`korean_expression`):
@@ -128,14 +130,14 @@ Follow EVERY rule below with zero exceptions:
 7. SUBTITLES (`subtitles`):
    - Split the core flow of `narration_ja` into 4 to 7 short on-screen telop strings in Japanese (using Japanese/Katakana cleanly, e.g., 「韓国語：シンサン」, since Hangul is displayed prominently on the closing vocabulary card), ending with 1–2 lines introducing the Korean expression and its meaning.
    - Keep each item concise (ideally 8–16 characters, maximum 22 characters) for vertical 9:16 mobile viewing.
-8. SELF-CONTAINED 15-SECOND 3-BEAT MARSHMALLOW STORYBOARD (`bg_video_prompt` & `video_story_acts` & `bg_image_prompt`):
+8. DYNAMIC 3-ACT CINEMATIC MARSHMALLOW STORYBOARD (`video_story_acts` & `bg_video_prompt` & `bg_image_prompt`):
    - Write all visual prompts in English for vertical 9:16 cinematic hybrid live-action CGI footage set in authentic modern South Korea (35mm lens, shallow depth of field, realistic lighting and shadows).
-   - Design ONE fresh, topic-specific, start-to-finish **15-second continuous mini-story** starring the EXACT compact 3D plump wide rounded-square (~1:1 square, NEVER tall narrow cylinder/sausage) matte off-white marshmallow character from the reference image (**single white rounded-square block = entire head+body (~65% height), short matte-black rubber-hose arms directly from lower sides, short matte-black legs (~35% height) directly from bottom, NO human neck/shoulders/torso, NEVER a human body with a marshmallow head; completely smooth flat white face with NO nose, NO eyebrows, NO ears—ONLY two sculpted protruding 3D half-lidded deadpan eyes and tiny recessed horizontal mouth; strictly gender-neutral and ageless, bare face, NO glasses/sunglasses, NO hair/makeup/facial hair**, always referred to neutrally as "the marshmallow") directly experiencing THIS EXACT topic's Korean cultural phenomenon—tailoring locations, props, camera framing, and proportion-safe unisex accessories strictly to the given topic!
-   - `bg_video_prompt` (and `video_story_acts[0]`) MUST be a **complete, self-contained 15-second 3-beat story** inside ONE unbroken clip:
-     * `[0-5s]` Opening & discovery directly in the topic's authentic South Korean setting.
-     * `[5-11s]` Core hands-on cultural action/experience directly illustrating the narration's main observation with logical cause-and-effect continuity.
-     * `[11-15s]` **MANDATORY SIGNATURE ENDING**: Satisfying resolution, then in the final 3 seconds the marshmallow smoothly turns directly toward the camera with its iconic deadpan half-lidded expression (still smooth flat bare face with NO nose/eyebrows/glasses) and raises one matte-black hand in a crisp, clear **thumbs-up** gesture directly to the viewer (leaving generous open headroom above its square head for the golden `+1` pop-up!).
-   - Put that exact complete 15-second prompt in `bg_video_prompt` AND `video_story_acts[0]` (you may also include short optional continuation beats in `video_story_acts[1..2]` for schema compatibility, always ending with the camera-facing thumbs-up).
+   - Starring the EXACT compact 3D plump wide rounded-square (~1:1 square, NEVER tall narrow cylinder/sausage) matte off-white marshmallow character from the reference image (**single white rounded-square block = entire head+body (~65% height), thin sleek matte-black rubber-hose arms directly from lower sides, thin straight matte-black legs (~35% height) directly from bottom, NO human neck/shoulders/torso; completely smooth flat white face with NO nose, NO eyebrows, NO ears—ONLY two sculpted protruding 3D half-lidded sleepy deadpan eyes and tiny recessed horizontal mouth; strictly gender-neutral and ageless, bare face, NO glasses/sunglasses, NO hair/makeup/facial hair**, always referred to neutrally as "the marshmallow").
+   - `video_story_acts` MUST contain **EXACTLY 3 distinct, lively, hands-on acts with DIFFERENT camera angles** (NEVER a frozen character standing still facing the camera!):
+     * **Act 1 (`video_story_acts[0]`, 0–8s — Hands-on Discovery & Action, Medium-Wide Angle)**: Show the marshmallow actively participating hands-on in the Korean cultural activity right alongside authentic Korean props/surroundings (e.g., scooping red kimchi paste onto napa cabbage leaves alongside family members, tapping a kiosk screen, ordering at a cafe). Both thin black hands actively engaged in motion. **STRICTLY NO thumbs-up and NO staring straight at the camera in Act 1!**
+     * **Act 2 (`video_story_acts[1]`, 8–16s — Peak Moment / Tasting / Key Detail, Close-Up or Side Angle)**: Switch to a fresh closer camera angle highlighting the peak cultural detail (e.g., sitting right beside steaming sliced bossam pork and fresh red kimchi, lifting a bite with its thin black hands and calmly tasting/reacting). **STRICTLY NO thumbs-up and NO staring straight at the camera in Act 2!**
+     * **Act 3 (`video_story_acts[2]`, 16–24s — Satisfying Resolution + Final 2.5s Signature Ending, New Angle)**: Start with the marshmallow actively completing the final step (e.g., stacking kimchi containers into an open Korean kimchi refrigerator drawer and sliding it shut), and **ONLY in the final 2.5 seconds** smoothly turning toward the camera with its deadpan half-lidded expression and raising one thin matte-black hand in a crisp **thumbs-up** gesture (leaving generous open headroom above its square head for `+1`).
+   - Put a concise 1-paragraph summary of the 3-act visual flow in `bg_video_prompt` as well.
    - Keep the upper third softly clear for the big title and bottom quarter uncluttered for subtitles. Specify: No dialogue, no overlaid text, no HUD, no subtitles, no watermarks.
    - `bg_image_prompt` (fallback still): Matching 9:16 cinematic photograph with main subject center-left and bottom-right empty space. No overlaid text, no HUD, no watermarks.
 9. TAGS (`tags`):
@@ -344,11 +346,12 @@ class ScriptGenerator:
 
     def __init__(self, settings: Settings, client: Optional[Any] = None) -> None:
         self.settings = settings
+        self._use_vertex = False
         if client is not None:
             self.client = client
         else:
-            settings.validate_gemini_key()
-            self.client = genai.Client(api_key=settings.gemini_api_key)
+            self._use_vertex = is_vertex_enabled(settings)
+            self.client = create_genai_client(settings, location=settings.vertex_location)
 
     def _request_once(
         self,
@@ -361,6 +364,35 @@ class ScriptGenerator:
             settings=self.settings,
             previous_violations=previous_violations,
         )
+        if self._use_vertex:
+            models_to_try = [self.settings.gemini_script_model]
+            if self.settings.gemini_script_model != "gemini-3.8-flash":
+                models_to_try.append("gemini-3.8-flash")
+            last_exc: Optional[Exception] = None
+            resp = None
+            for model_name in models_to_try:
+                try:
+                    resp = self.client.models.generate_content(
+                        model=model_name,
+                        contents=user_prompt,
+                        config=types.GenerateContentConfig(
+                            system_instruction=SYSTEM_INSTRUCTION,
+                            temperature=temperature,
+                            response_mime_type="application/json",
+                            response_schema=ShortsScript,
+                        ),
+                    )
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    logger.warning("Vertex script call failed on %s (%s); trying fallback...", model_name, exc)
+            if resp is None:
+                raise RuntimeError(f"Vertex AI script generation failed: {last_exc}") from last_exc
+            raw_json = (getattr(resp, "text", None) or "").strip()
+            if not raw_json:
+                raise ValueError("Vertex AI Gemini returned an empty text payload.")
+            return ShortsScript.model_validate_json(raw_json)
+
         interaction = self.client.interactions.create(
             model=self.settings.gemini_script_model,
             system_instruction=SYSTEM_INSTRUCTION,

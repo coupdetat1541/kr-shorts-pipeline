@@ -10,9 +10,11 @@ from pathlib import Path
 from typing import Any, Optional, Tuple
 
 from google import genai
+from google.genai import types
 from PIL import Image, ImageOps
 
 from config import Settings, load_settings
+from pipeline.vertex_client import create_genai_client, is_vertex_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -77,12 +79,13 @@ class BackgroundImageGenerator:
     def __init__(self, settings: Settings, client: Optional[Any] = None) -> None:
         self.settings = settings
         self._client = client
+        self._use_vertex = False if client is not None else is_vertex_enabled(settings)
 
     def _get_client(self) -> Any:
         if self._client is not None:
             return self._client
-        self.settings.validate_gemini_key()
-        self._client = genai.Client(api_key=self.settings.gemini_api_key)
+        self._use_vertex = is_vertex_enabled(self.settings)
+        self._client = create_genai_client(self.settings, location=self.settings.vertex_location)
         return self._client
 
     def generate(
@@ -97,29 +100,51 @@ class BackgroundImageGenerator:
 
         client = self._get_client()
         logger.info(
-            "Generating 9:16 background image via %s (image_size=%s)...",
+            "Generating 9:16 background image via %s (backend=%s, image_size=%s)...",
             self.settings.gemini_image_model,
+            "vertex" if self._use_vertex else "api_key",
             self.settings.gemini_image_size,
         )
 
-        interaction = client.interactions.create(
-            model=self.settings.gemini_image_model,
-            input=final_prompt,
-            response_format={
-                "type": "image",
-                "aspect_ratio": self.settings.video.aspect_ratio,
-                "image_size": self.settings.gemini_image_size,
-            },
-            store=False,
-        )
-
-        output_image = getattr(interaction, "output_image", None)
-        if output_image is None or not getattr(output_image, "data", None):
-            raise RuntimeError(
-                "Gemini image generation returned no image data (`interaction.output_image` is empty)."
+        if self._use_vertex:
+            resp = client.models.generate_content(
+                model=self.settings.gemini_image_model,
+                contents=final_prompt,
+                config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"],
+                    image_config=types.ImageConfig(aspect_ratio=self.settings.video.aspect_ratio),
+                ),
+            )
+            raw_bytes = None
+            for cand in getattr(resp, "candidates", None) or []:
+                for part in getattr(cand.content, "parts", None) or []:
+                    inline = getattr(part, "inline_data", None)
+                    if inline and getattr(inline, "data", None):
+                        raw_bytes = inline.data
+                        break
+                if raw_bytes:
+                    break
+            if not raw_bytes:
+                raise RuntimeError("Vertex AI image generation returned no image bytes.")
+        else:
+            interaction = client.interactions.create(
+                model=self.settings.gemini_image_model,
+                input=final_prompt,
+                response_format={
+                    "type": "image",
+                    "aspect_ratio": self.settings.video.aspect_ratio,
+                    "image_size": self.settings.gemini_image_size,
+                },
+                store=False,
             )
 
-        raw_bytes = base64.b64decode(output_image.data)
+            output_image = getattr(interaction, "output_image", None)
+            if output_image is None or not getattr(output_image, "data", None):
+                raise RuntimeError(
+                    "Gemini image generation returned no image data (`interaction.output_image` is empty)."
+                )
+
+            raw_bytes = base64.b64decode(output_image.data)
         final_image = normalize_background_image(raw_bytes, target_size=target_size)
 
         target_path.parent.mkdir(parents=True, exist_ok=True)

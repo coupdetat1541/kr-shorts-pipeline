@@ -119,7 +119,39 @@ class Settings:
         default_factory=lambda: _resolve_path(os.getenv("HISTORY_FILE", "data/published_history.json"))
     )
 
-    # Gemini API settings
+    # Gemini API / Vertex AI backend settings
+    # "auto": prefers Vertex AI (GCP Free Credit) when vertex_key.json or GOOGLE_APPLICATION_CREDENTIALS_JSON exists
+    # "vertex": force Vertex AI | "api_key": force AI Studio Developer API
+    gemini_backend: str = field(
+        default_factory=lambda: os.getenv("GEMINI_BACKEND", "auto").strip().lower()
+    )
+    vertex_credentials_path: Path = field(
+        default_factory=lambda: _resolve_path(os.getenv("VERTEX_CREDENTIALS_PATH", "vertex_key.json"))
+    )
+    vertex_credentials_json: str = field(
+        default_factory=lambda: os.getenv("GOOGLE_APPLICATION_CREDENTIALS_JSON", "").strip()
+    )
+    vertex_project_id: str = field(
+        default_factory=lambda: os.getenv("VERTEX_PROJECT_ID", "").strip()
+    )
+    vertex_location: str = field(
+        default_factory=lambda: os.getenv("VERTEX_LOCATION", "global").strip()
+    )
+    vertex_regional_location: str = field(
+        default_factory=lambda: os.getenv("VERTEX_REGIONAL_LOCATION", "us-central1").strip()
+    )
+    vertex_tts_model: str = field(
+        default_factory=lambda: os.getenv("VERTEX_TTS_MODEL", "gemini-2.5-flash-tts").strip()
+    )
+    vertex_video_model: str = field(
+        default_factory=lambda: os.getenv("VERTEX_VIDEO_MODEL", "veo-3.1-fast-generate-001").strip()
+    )
+    vertex_video_clip_duration_sec: int = field(
+        default_factory=lambda: _parse_int_env("VERTEX_VIDEO_CLIP_DURATION_SEC", 8)
+    )
+    vertex_video_clip_count: int = field(
+        default_factory=lambda: _parse_int_env("VERTEX_VIDEO_CLIP_COUNT", 3)
+    )
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
     gemini_script_model: str = field(
         default_factory=lambda: os.getenv("GEMINI_SCRIPT_MODEL", "gemini-4-hydrogen").strip()
@@ -172,7 +204,7 @@ class Settings:
         default_factory=lambda: os.getenv("GEMINI_VIDEO_MODEL", "gemini-omni-1.2-flash").strip()
     )
     gemini_video_resolution: str = field(
-        default_factory=lambda: os.getenv("GEMINI_VIDEO_RESOLUTION", "360p").strip().lower()
+        default_factory=lambda: os.getenv("GEMINI_VIDEO_RESOLUTION", "720p").strip().lower()
     )
     gemini_video_duration_sec: int = field(
         default_factory=lambda: _parse_int_env("GEMINI_VIDEO_DURATION_SEC", 15)
@@ -230,15 +262,15 @@ class Settings:
         default_factory=lambda: _parse_int_env("RSS_LOOKBACK_DAYS", 7)
     )
 
-    # Narration & Script constraints (calibrated for ~18-20s crisp single-turn 15s Shorts: ~13s voice + ~3s KR + ~2.8s Levelup)
+    # Narration & Script constraints (calibrated for original ~28-30s full Shorts: ~22s voice + ~4.5s KR + ~2.8s Levelup)
     narration_min_chars: int = field(
-        default_factory=lambda: _parse_int_env("NARRATION_MIN_CHARS", 65)
+        default_factory=lambda: _parse_int_env("NARRATION_MIN_CHARS", 110)
     )
     narration_max_chars: int = field(
-        default_factory=lambda: _parse_int_env("NARRATION_MAX_CHARS", 125)
+        default_factory=lambda: _parse_int_env("NARRATION_MAX_CHARS", 175)
     )
     narration_target_chars: int = field(
-        default_factory=lambda: _parse_int_env("NARRATION_TARGET_CHARS", 85)
+        default_factory=lambda: _parse_int_env("NARRATION_TARGET_CHARS", 135)
     )
     script_max_retries: int = field(
         default_factory=lambda: _parse_int_env("SCRIPT_MAX_RETRIES", 3)
@@ -293,10 +325,29 @@ class Settings:
         self.history_file.parent.mkdir(parents=True, exist_ok=True)
 
     def validate_gemini_key(self) -> None:
-        """Raise a clear error when GEMINI_API_KEY is missing."""
+        """Raise a clear error when neither Vertex AI credentials nor GEMINI_API_KEY is configured."""
+        backend = (self.gemini_backend or "auto").strip().lower()
+        has_vertex = bool(
+            self.vertex_credentials_json
+            or (self.vertex_credentials_path and Path(self.vertex_credentials_path).is_file())
+            or (
+                os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+                and Path(os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()).is_file()
+            )
+        )
+        if backend == "vertex":
+            if not has_vertex:
+                raise EnvironmentError(
+                    "GEMINI_BACKEND=vertex이지만 Vertex AI 서비스 계정 키(`vertex_key.json` 또는 "
+                    "`GOOGLE_APPLICATION_CREDENTIALS_JSON`)가 없습니다."
+                )
+            return
+        if backend == "auto" and has_vertex:
+            return
         if not self.gemini_api_key or self.gemini_api_key == "your_gemini_api_key_here":
             raise EnvironmentError(
-                "GEMINI_API_KEY가 설정되지 않았습니다. `.env` 파일 또는 환경변수에 유효한 Gemini API 키를 입력하세요."
+                "GEMINI_API_KEY가 설정되지 않았습니다. `.env` 파일 또는 환경변수에 유효한 Gemini API 키를 입력하거나 "
+                "Vertex AI 서비스 계정 키(`vertex_key.json`)를 배치하세요."
             )
 
     def validate_youtube_config(self) -> None:

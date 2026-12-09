@@ -6,16 +6,19 @@ import base64
 import logging
 import math
 import re
+import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, List, Optional, Sequence
 
+import imageio_ffmpeg
 from google import genai
 from google.genai import types
 from moviepy import VideoFileClip
 
 from config import Settings, load_settings
+from pipeline.vertex_client import create_genai_client, is_vertex_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -256,6 +259,17 @@ class BackgroundVideoGenerator:
                 f"Invalid GEMINI_VIDEO_RESOLUTION {res!r}. Expected one of {sorted(VALID_RESOLUTIONS)}."
             )
 
+        # Vertex AI path: 3-Act Keyframe (gemini-nano-banana-2.1) + Veo 3.1 Fast HD (uses GCP Free Credit)
+        if self._client is None and is_vertex_enabled(self.settings):
+            return self._generate_vertex_veo(
+                bg_video_prompt=bg_video_prompt,
+                acts=acts,
+                target_path=target_path,
+                ref_path=ref_path if has_ref else None,
+                outfit_prompt=outfit_prompt,
+                resolution=res,
+            )
+
         # Determine per-turn durations: auto-match narration length (up to 30s) OR explicit turn settings
         if target_duration_sec is not None and self.settings.gemini_video_auto_match_duration:
             turn_durations = plan_video_turn_durations(target_duration_sec)
@@ -386,6 +400,370 @@ class BackgroundVideoGenerator:
             height=actual_h,
             model=self.settings.gemini_video_model,
             resolution=res,
+        )
+
+    def _generate_vertex_veo(
+        self,
+        *,
+        bg_video_prompt: str,
+        acts: List[str],
+        target_path: Path,
+        ref_path: Optional[Path],
+        outfit_prompt: Optional[str],
+        resolution: str,
+    ) -> BackgroundVideoAsset:
+        """Generate HD 9:16 3-act story video on Vertex AI (Nano Banana keyframes + Veo 3.1 Fast)."""
+        veo_res = "1080p" if resolution in {"1080p", "4k"} else "720p"
+        raw_dur = int(self.settings.vertex_video_clip_duration_sec)
+        clip_dur = 8 if raw_dur >= 8 else (6 if raw_dur >= 6 else 4)
+        clip_count = max(1, min(3, int(self.settings.vertex_video_clip_count)))
+
+        # Build exactly `clip_count` act descriptions
+        act_prompts: List[str] = []
+        if acts:
+            act_prompts.extend(acts[:clip_count])
+        while len(act_prompts) < clip_count:
+            if not act_prompts:
+                act_prompts.append(bg_video_prompt)
+            elif len(act_prompts) == clip_count - 1:
+                act_prompts.append(
+                    "The marshmallow character finishes its Korean cultural experience calmly, turns directly "
+                    "to face the camera with its signature deadpan half-lidded expression, and raises one "
+                    "thin matte-black hand in a clear thumbs-up gesture."
+                )
+            else:
+                act_prompts.append(
+                    f"Continue the exact same Korean scene seamlessly from the previous shot: {bg_video_prompt}"
+                )
+
+        img_client = create_genai_client(self.settings, location=self.settings.vertex_location)
+        vid_client = create_genai_client(self.settings, location=self.settings.vertex_regional_location)
+
+        ref_bytes = ref_path.read_bytes() if (ref_path and ref_path.is_file()) else None
+        ref_mime = _mime_for_image(ref_path) if ref_path else "image/png"
+
+        work_dir = target_path.parent / "veo_acts"
+        work_dir.mkdir(parents=True, exist_ok=True)
+        clip_paths: List[Path] = []
+
+        strict_identity_lock = (
+            "EXACT CHARACTER IDENTITY LOCK (MATCH IMAGE 1 PIXEL-FOR-PIXEL): "
+            "Use the EXACT 3D character from Reference Image 1—a compact ~60cm chibi matte off-white "
+            "rounded-square marshmallow cube (~1:1 square block, ~65% height) with THIN sleek matte-black "
+            "rubber-hose tubular arms sprouting from its lower sides and THIN straight matte-black legs (~35% height) "
+            "with small rounded black feet. "
+            "CRITICAL FACE LOCK (DO NOT CHANGE THE EYES OR EXPRESSION): Keep the EXACT sculpted protruding 3D "
+            "HALF-LIDDED SLEEPY DEADPAN EYES with heavy white upper and lower eyelids half-covering the dark pupils, "
+            "and the TINY FLAT RECESSED HORIZONTAL DEADPAN MOUTH exactly as in Reference Image 1. "
+            "NEVER draw wide-open round eyes, NEVER draw big excited smiling mouths, NEVER draw cartoon eyebrows, "
+            "nose, ears, cheeks, glasses, or hair. "
+            "CRITICAL BODY LOCK: Keep the white marshmallow cube 100% BARE—NO human neck, NO shoulders, NO torso, "
+            "NO clothes, NO scarves, NO coats, NO aprons, NO crossbody straps (ONLY tiny optional hat perched on top, "
+            "tiny shoes on feet, or small handheld props in its thin black hands)."
+        )
+        if outfit_prompt and outfit_prompt.strip():
+            strict_identity_lock += f" Optional zero-torso styling cue: {outfit_prompt.strip()}."
+
+        logger.info(
+            "Generating %d-act HD 9:16 video on Vertex AI (%s, %s, %ds x %d = %ds)...",
+            clip_count,
+            self.settings.vertex_video_model,
+            veo_res,
+            clip_dur,
+            clip_count,
+            clip_dur * clip_count,
+        )
+
+        for idx, act_desc in enumerate(act_prompts, start=1):
+            is_final = idx == clip_count
+
+            # Strip any thumbs-up mentions from starting keyframe prompts across ALL acts
+            # (thumbs-up MUST ONLY happen dynamically inside Veo's final 2.5s of the last act!)
+            cleaned_act_desc = re.sub(
+                r"[^.]*\bthumbs?[-\s]?up\b[^.]*\.?",
+                "",
+                act_desc,
+                flags=re.IGNORECASE,
+            ).strip() or act_desc
+
+            # 1) Generate fresh, dynamic 9:16 keyframe via Vertex gemini-nano-banana-2.1
+            # Pass ONLY marshmallow_ref.png (never prev_kf_bytes!) so every act gets a fresh camera angle & active pose
+            kf_contents: List[Any] = []
+            if ref_bytes is not None:
+                kf_contents.append(types.Part.from_bytes(data=ref_bytes, mime_type=ref_mime))
+
+            if idx == 1:
+                shot_framing = (
+                    "ACT 1 CAMERA & ACTION POSE (MEDIUM-WIDE HANDS-ON ACTION): "
+                    "Capture the marshmallow in an active 3/4 view directly participating hands-on in the Korean "
+                    "activity alongside the real Korean props/people, with BOTH thin matte-black hands actively "
+                    "engaged in the task (mixing, holding, reaching, operating). "
+                    "STRICTLY DO NOT stand stiffly facing straight at the camera and NEVER do a thumbs-up."
+                )
+            elif not is_final:
+                shot_framing = (
+                    f"ACT {idx} CAMERA & ACTION POSE (DYNAMIC CLOSE-UP / DIFFERENT SIDE ANGLE): "
+                    "Use a noticeably closer, different documentary camera angle focusing tightly on the marshmallow "
+                    "actively experiencing/tasting/handling the peak Korean food or cultural detail with its thin "
+                    "matte-black hands in motion. "
+                    "STRICTLY DO NOT stand stiffly facing straight at the camera and NEVER do a thumbs-up."
+                )
+            else:
+                shot_framing = (
+                    f"ACT {idx} CAMERA & ACTION POSE (RESOLUTION SHOT — START IN MOTION, NO THUMBS-UP IN FRAME 1): "
+                    "Use a fresh documentary camera angle showing the marshmallow actively completing the final step "
+                    "(e.g., sliding a drawer/container/putting down a plate) with generous open headroom above its "
+                    "square head. DO NOT draw a thumbs-up in this starting frame—keep both thin black hands engaged "
+                    "with the scene so the motion model can smoothly animate the turn-and-thumbs-up only at the end."
+                )
+
+            kf_prompt = (
+                f"Reference Image 1 is the EXACT character sheet. {strict_identity_lock}\n\n"
+                f"{shot_framing}\n\n"
+                f"SCENE DESCRIPTION: {cleaned_act_desc}\n"
+                "Shot on 35mm live-action hybrid CGI documentary camera in real modern South Korea, realistic "
+                "physical lighting and shadows, vertical 9:16 composition, keep upper third softly clear for title "
+                "and bottom quarter uncluttered for subtitles. Strictly NO text, NO subtitles, NO HUD, NO watermark."
+            )
+            kf_contents.append(kf_prompt)
+
+            logger.info(
+                "  [Act %d/%d] Generating keyframe via %s @ Vertex %s...",
+                idx,
+                clip_count,
+                self.settings.gemini_image_model,
+                self.settings.vertex_location,
+            )
+            kf_resp = img_client.models.generate_content(
+                model=self.settings.gemini_image_model,
+                contents=kf_contents,
+                config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"],
+                    image_config=types.ImageConfig(aspect_ratio=self.settings.video.aspect_ratio),
+                ),
+            )
+            kf_bytes: Optional[bytes] = None
+            for cand in getattr(kf_resp, "candidates", None) or []:
+                for part in getattr(cand.content, "parts", None) or []:
+                    inline = getattr(part, "inline_data", None)
+                    if inline and getattr(inline, "data", None):
+                        kf_bytes = inline.data
+                        break
+                if kf_bytes:
+                    break
+            if not kf_bytes:
+                raise RuntimeError(f"Vertex keyframe generation returned no bytes for Act {idx}.")
+
+            kf_path = work_dir / f"act{idx}_keyframe.png"
+            kf_path.write_bytes(kf_bytes)
+
+            # 1b) Generate matching End Frame (`last_frame`) anchored to BOTH marshmallow_ref & start frame
+            # so Veo interpolates strictly between two 100%-locked 3D half-lidded faces (zero eye drift!)
+            if is_final:
+                end_pose_instruction = (
+                    "FINAL END FRAME OF ACT: Keep the EXACT same Korean room, lighting, and camera view as "
+                    "Reference Image 2, after the marshmallow finishes closing the drawer/completing the task. "
+                    "Now the marshmallow has smoothly turned toward the camera with the EXACT sculpted 3D "
+                    "HALF-LIDDED SLEEPY DEADPAN EYES and tiny flat recessed horizontal mouth from Reference Image 1 "
+                    "(NO eyebrows, NO flat dot eyes, NO open smile) and raises one thin matte-black hand in a "
+                    "crisp thumbs-up gesture, keeping clean open headroom above its square head."
+                )
+            else:
+                end_pose_instruction = (
+                    "END FRAME OF THIS 8-SECOND ACTION SHOT: Keep the EXACT same Korean room, background people, "
+                    "lighting, camera angle, and seated/active posture as Reference Image 2, just 6 seconds later "
+                    "in the same continuous hands-on motion (slightly advanced hand/prop motion while still focused "
+                    "on the food/activity, looking toward the task). Keep the EXACT sculpted 3D HALF-LIDDED SLEEPY "
+                    "DEADPAN EYES and tiny flat recessed horizontal mouth from Reference Image 1—strictly identical "
+                    "3D white eyelids, zero eyebrows, zero open smile."
+                )
+
+            end_kf_contents: List[Any] = []
+            if ref_bytes is not None:
+                end_kf_contents.append(types.Part.from_bytes(data=ref_bytes, mime_type=ref_mime))
+            end_kf_contents.append(types.Part.from_bytes(data=kf_bytes, mime_type="image/png"))
+            end_kf_contents.append(
+                f"Reference Image 1 is the EXACT character sheet; Reference Image 2 is the starting frame of this "
+                f"shot. {strict_identity_lock}\n\n{end_pose_instruction}\n"
+                "Vertical 9:16 35mm documentary photograph matching Reference Image 2 seamlessly. "
+                "Strictly NO text, NO subtitles, NO HUD, NO watermark."
+            )
+            logger.info(
+                "  [Act %d/%d] Generating end-frame anchor via %s @ Vertex %s...",
+                idx,
+                clip_count,
+                self.settings.gemini_image_model,
+                self.settings.vertex_location,
+            )
+            end_kf_bytes: Optional[bytes] = None
+            try:
+                end_resp = img_client.models.generate_content(
+                    model=self.settings.gemini_image_model,
+                    contents=end_kf_contents,
+                    config=types.GenerateContentConfig(
+                        response_modalities=["IMAGE"],
+                        image_config=types.ImageConfig(aspect_ratio=self.settings.video.aspect_ratio),
+                    ),
+                )
+                for cand in getattr(end_resp, "candidates", None) or []:
+                    for part in getattr(cand.content, "parts", None) or []:
+                        inline = getattr(part, "inline_data", None)
+                        if inline and getattr(inline, "data", None):
+                            end_kf_bytes = inline.data
+                            break
+                    if end_kf_bytes:
+                        break
+                if end_kf_bytes:
+                    (work_dir / f"act{idx}_end_keyframe.png").write_bytes(end_kf_bytes)
+            except Exception as exc:
+                logger.warning("  [Act %d/%d] End-frame generation skipped (%s).", idx, clip_count, exc)
+
+            # 2) Animate Start -> End frame via Vertex Veo 3.1 Fast with strict negative_prompt
+            # (NEVER put forbidden words like "thumbs-up" or "facing camera" inside non-final positive prompts!)
+            if is_final:
+                veo_motion = (
+                    "Smooth continuous motion from the starting frame to the ending frame: first actively "
+                    "finishing the task with its thin matte-black hands, then calmly turning toward the camera "
+                    "while keeping its exact sculpted 3D white half-lidded deadpan eyelids and tiny flat mouth "
+                    "100% unchanged, raising one thin matte-black hand in a steady thumbs-up gesture."
+                )
+                neg_prompt = (
+                    "flat 2D black dot eyes, round cartoon eyes, anime eyes, floating eyebrows, eyebrows, "
+                    "wide open smiling mouth, open red mouth, teeth, nose, ears, changing face, morphing face, "
+                    "morphing eyes, losing 3D white eyelids, text, subtitles, watermark"
+                )
+            else:
+                veo_motion = (
+                    "Smooth continuous hands-on motion from the starting frame to the ending frame: the marshmallow "
+                    "remains focused on the Korean activity with steady, lively motion of its thin matte-black "
+                    "hands interacting with the food and props alongside the scene, gentle realistic documentary "
+                    "camera movement. Preserve the exact sculpted 3D white half-lidded deadpan eyelids and tiny "
+                    "flat mouth identically on every single frame."
+                )
+                neg_prompt = (
+                    "thumbs up, thumbs-up gesture, turning to camera, staring at camera, standing up suddenly, "
+                    "flat 2D black dot eyes, round cartoon eyes, anime eyes, floating eyebrows, eyebrows, "
+                    "wide open smiling mouth, open red mouth, teeth, nose, ears, changing face, morphing face, "
+                    "morphing eyes, losing 3D white eyelids, text, subtitles, watermark"
+                )
+
+            veo_prompt = (
+                f"35mm documentary live-action CGI video: {cleaned_act_desc}. {veo_motion} "
+                "Keep the exact matte off-white rounded-square marshmallow block, sculpted 3D half-lidded "
+                "deadpan eyes, tiny flat mouth, and thin matte-black limbs 100% consistent across all frames."
+            )
+            logger.info(
+                "  [Act %d/%d] Rendering %ds %s clip via %s @ Vertex %s (last_frame=%s)...",
+                idx,
+                clip_count,
+                clip_dur,
+                veo_res,
+                self.settings.vertex_video_model,
+                self.settings.vertex_regional_location,
+                "yes" if end_kf_bytes else "no",
+            )
+            t0 = time.monotonic()
+            veo_config_kwargs: dict[str, Any] = {
+                "aspect_ratio": self.settings.video.aspect_ratio,
+                "resolution": veo_res,
+                "duration_seconds": clip_dur,
+                "number_of_videos": 1,
+                "generate_audio": False,
+                "negative_prompt": neg_prompt,
+            }
+            if end_kf_bytes:
+                veo_config_kwargs["last_frame"] = types.Image(image_bytes=end_kf_bytes, mime_type="image/png")
+
+            op = vid_client.models.generate_videos(
+                model=self.settings.vertex_video_model,
+                source=types.GenerateVideosSource(
+                    prompt=veo_prompt,
+                    image=types.Image(image_bytes=kf_bytes, mime_type="image/png"),
+                ),
+                config=types.GenerateVideosConfig(**veo_config_kwargs),
+            )
+            deadline = t0 + self.timeout_sec
+            while not op.done:
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"Veo Act {idx} timed out after {self.timeout_sec}s.")
+                time.sleep(5)
+                op = vid_client.operations.get(op)
+
+            if getattr(op, "error", None):
+                raise RuntimeError(f"Vertex Veo Act {idx} failed: {op.error}")
+
+            resp = getattr(op, "response", None) or getattr(op, "result", None)
+            gen_videos = getattr(resp, "generated_videos", None) or []
+            if not gen_videos:
+                raise RuntimeError(f"Vertex Veo Act {idx} returned no videos.")
+            vid_bytes = getattr(gen_videos[0].video, "video_bytes", None)
+            if not vid_bytes:
+                raise RuntimeError(f"Vertex Veo Act {idx} returned empty video_bytes.")
+
+            clip_path = work_dir / f"act{idx}_clip.mp4"
+            clip_path.write_bytes(vid_bytes)
+            clip_paths.append(clip_path)
+            logger.info(
+                "  [Act %d/%d] Clip saved (%s, %.1fs render time).",
+                idx,
+                clip_count,
+                clip_path.name,
+                time.monotonic() - t0,
+            )
+
+        # 3) Stitch act clips cleanly into a single 30fps MP4
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        if len(clip_paths) == 1:
+            target_path.write_bytes(clip_paths[0].read_bytes())
+        else:
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+            concat_list = work_dir / "concat.txt"
+            concat_lines = [
+                f"file '{p.resolve().as_posix()}'" for p in clip_paths
+            ]
+            concat_list.write_text("\n".join(concat_lines) + "\n", encoding="utf-8")
+            cmd = [
+                ffmpeg_exe,
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(concat_list),
+                "-r",
+                str(self.settings.video.fps),
+                "-c:v",
+                "libx264",
+                "-preset",
+                "fast",
+                "-crf",
+                "18",
+                "-pix_fmt",
+                "yuv420p",
+                "-an",
+                str(target_path),
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            if proc.returncode != 0:
+                raise RuntimeError(f"ffmpeg Veo clip stitching failed: {proc.stderr.strip()}")
+
+        actual_dur, actual_w, actual_h = _inspect_video_file(target_path)
+        logger.info(
+            "Saved Vertex Veo story video %s (%dx%d, %.2fs, model=%s)",
+            target_path.name,
+            actual_w,
+            actual_h,
+            actual_dur,
+            self.settings.vertex_video_model,
+        )
+        return BackgroundVideoAsset(
+            path=target_path,
+            duration_sec=actual_dur,
+            width=actual_w,
+            height=actual_h,
+            model=self.settings.vertex_video_model,
+            resolution=veo_res,
         )
 
     def _run_interaction(

@@ -1,0 +1,138 @@
+name: Weekly 16:9 Korea Trend TOP 5 Pipeline
+
+on:
+  # Triggered every Sunday at 16:30 KST via cron-job.org (workflow_dispatch API) or manually
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Generate 16:9 video & thumbnail without uploading to YouTube"
+        type: boolean
+        default: false
+      privacy_status:
+        description: "YouTube privacy override ('default' uses Repository Variable YOUTUBE_PRIVACY_STATUS)"
+        type: choice
+        options:
+          - default
+          - private
+          - scheduled
+          - unlisted
+          - public
+        default: default
+      animate_opening:
+        description: "Animate 8s 16:9 opening via Vertex Veo 3.1 Fast"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-roundup-pipeline
+  cancel-in-progress: false
+
+jobs:
+  generate-weekly-roundup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install CJK fonts (Japanese & Korean Hangul) and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run Weekly 16:9 TOP 5 generation & upload pipeline (Vertex AI Free Credit)
+        env:
+          GEMINI_BACKEND: "vertex"
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS_JSON }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY_STATUS: ${{ (inputs.privacy_status != '' && inputs.privacy_status != 'default') && inputs.privacy_status || vars.YOUTUBE_PRIVACY_STATUS || 'private' }}
+          YOUTUBE_PUBLISH_TIME_KST: ${{ vars.YOUTUBE_PUBLISH_TIME_KST || '19:00' }}
+          TTS_PROVIDER: "gemini"
+          GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || 'Alnilam' }}
+          GEMINI_KR_TTS_VOICES: ${{ vars.GEMINI_KR_TTS_VOICES || 'Alnilam,Erinome' }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          if [ "${{ inputs.animate_opening }}" = "false" ]; then
+            ARGS="$ARGS --no-veo-opening"
+          fi
+          python weekly_roundup.py $ARGS
+
+      - name: Commit updated weekly history to prevent duplicates
+        if: success() && inputs.dry_run != true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f data/weekly_history.json ] && ! git diff --quiet data/weekly_history.json 2>/dev/null; then
+            git add data/weekly_history.json
+            git commit -m "chore: record weekly TOP 5 episode ($(date -u +'%Y-%m-%d'))"
+            git push
+          elif [ -f data/weekly_history.json ] && ! git ls-files --error-unmatch data/weekly_history.json >/dev/null 2>&1; then
+            git add data/weekly_history.json
+            git commit -m "chore: initialize weekly TOP 5 history ($(date -u +'%Y-%m-%d'))"
+            git push
+          else
+            echo "No changes to data/weekly_history.json"
+          fi
+
+      - name: Prepare dated 16:9 MP4 & thumbnail artifacts
+        id: prep_weekly
+        if: always()
+        run: |
+          ls -lh output/weekly/ || true
+          DATE_KST="$(TZ=Asia/Seoul date +%Y-%m-%d)"
+          MP4_NAME="weekly-top5-${DATE_KST}-run${{ github.run_number }}.mp4"
+          if [ -f "output/weekly/weekly_output.mp4" ]; then
+            cp "output/weekly/weekly_output.mp4" "output/weekly/${MP4_NAME}"
+            echo "mp4_path=output/weekly/${MP4_NAME}" >> "$GITHUB_OUTPUT"
+            echo "mp4_name=${MP4_NAME}" >> "$GITHUB_OUTPUT"
+            echo "has_mp4=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_mp4=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload 16:9 MP4 artifact (direct download, no zip)
+        id: upload_weekly_mp4
+        if: always() && steps.prep_weekly.outputs.has_mp4 == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.prep_weekly.outputs.mp4_path }}
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload thumbnail & script metadata bundle
+        id: upload_weekly_meta
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: weekly-meta-${{ github.run_number }}
+          path: |
+            output/weekly/thumbnail.jpg
+            output/weekly/weekly_script.json
+            output/weekly/weekly_summary.json
+          retention-days: 14
+          if-no-files-found: warn
+          overwrite: true
