@@ -12,17 +12,17 @@ from dotenv import load_dotenv
 PROJECT_ROOT = Path(__file__).resolve().parent
 load_dotenv(PROJECT_ROOT / ".env")
 
-# Default Korean lifestyle, everyday culture, public manners & trend RSS feeds.
-# Uses Google News Korea RSS topic queries + Korean lifestyle feeds for reliable coverage.
+# Default Korean lifestyle, everyday culture, food/cafe/convenience-store & public manners RSS feeds
+# specifically curated for high-interest topics that Japanese YouTube Shorts viewers love.
 DEFAULT_RSS_FEEDS: Tuple[str, ...] = (
-    # 한국 일상 문화 · 생활 트렌드
-    "https://news.google.com/rss/search?q=%ED%95%9C%EA%B5%AD+%EC%83%9D%ED%99%9C+%ED%8A%B8%EB%A0%8C%EB%93%9C+OR+%EC%9D%BC%EC%83%81+%EB%AC%B8%ED%99%94+when:7d&hl=ko&gl=KR&ceid=KR:ko",
-    # 공공장소 매너 · 에티켓 · 생활 이슈
-    "https://news.google.com/rss/search?q=%EA%B3%B5%EA%B3%B5%EC%9E%A5%EC%86%8C+%EB%A7%A4%EB%84%88+OR+%EC%83%9D%ED%99%9C+%EC%97%90%ED%8B%B0%EC%BC%93+OR+%EC%B9%B4%ED%8E%98+%EB%AC%B8%ED%99%94+when:7d&hl=ko&gl=KR&ceid=KR:ko",
-    # 편의점 · 배달 · 소비 트렌드
-    "https://news.google.com/rss/search?q=%ED%8E%B8%EC%9D%98%EC%A0%90+%EC%8B%A0%EC%83%81+OR+%EC%86%8C%EB%B9%84+%ED%8A%B8%EB%A0%8C%EB%93%9C+OR+MZ+%EC%9C%A0%ED%96%89+when:7d&hl=ko&gl=KR&ceid=KR:ko",
-    # 한국경제 라이프스타일 섹션
-    "https://www.hankyung.com/feed/life",
+    # 1. 한국 카페 · 편의점 · 배달 · 식당 · 무인매장 문화/신상
+    "https://news.google.com/rss/search?q=%ED%95%9C%EA%B5%AD+%28%EC%B9%B4%ED%8E%98+OR+%ED%8E%B8%EC%9D%98%EC%A0%90+OR+%EB%B0%B0%EB%8B%AC+OR+%EC%8B%9D%EB%8B%B9+OR+%EB%AC%B4%EC%9D%B8%EB%A7%A4%EC%9E%A5%29+%28%EB%AC%B8%ED%99%94+OR+%ED%8A%B8%EB%A0%8C%EB%93%9C+OR+%EC%8B%A0%EC%83%81+OR+%EC%9C%A0%ED%96%89%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
+    # 2. 지하철 · 버스 · 키오스크 · 새벽배송 · 웨이팅 · 생활 매너/시스템
+    "https://news.google.com/rss/search?q=%ED%95%9C%EA%B5%AD+%28%EC%A7%80%ED%95%98%EC%B2%A0+OR+%ED%82%A4%EC%98%A4%EC%8A%A4%ED%81%AC+OR+%EC%83%88%EB%B2%BD%EB%B0%B0%EC%86%A1+OR+%EC%9B%A8%EC%9D%B4%ED%8C%85+OR+%EC%B9%B4%EA%B3%B5+OR+%ED%98%BC%EB%B0%A5%29+%28%EB%A7%A4%EB%84%88+OR+%EC%97%90%ED%8B%B0%EC%BC%93+OR+%EB%AC%B8%ED%99%94+OR+%EC%9D%BC%EC%83%81%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
+    # 3. 올리브영 · 다이소 · 팝업스토어 · 성수동 · 인생네컷 · MZ 트렌드
+    "https://news.google.com/rss/search?q=%28%EC%98%AC%EB%A6%AC%EB%B8%8C%EC%98%81+OR+%EB%8B%A4%EC%9D%B4%EC%86%8C+OR+%ED%8C%9D%EC%97%85%EC%8A%A4%ED%86%A0%EC%96%B4+OR+%EC%84%B1%EC%88%98%EB%8F%99+OR+%EC%9D%B8%EC%83%9D%EB%84%A4%EC%BB%B7+OR+%EC%B9%B4%EA%B3%B5%EC%A1%B1%29+%28%ED%8A%B8%EB%A0%8C%EB%93%9C+OR+%EC%9D%B8%EA%B8%B0+OR+%EC%9C%A0%ED%96%89+OR+%EA%BF%80%ED%85%9C%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
+    # 4. 외국인·MZ가 열광하는 한국 음식·디저트·라면·치킨·K푸드
+    "https://news.google.com/rss/search?q=%28%EC%99%B8%EA%B5%AD%EC%9D%B8+OR+MZ%EC%84%B8%EB%8C%80%29+%28%ED%8E%B8%EC%9D%98%EC%A0%90+OR+%EC%B9%B4%ED%8E%98+OR+%EB%94%94%EC%A0%80%ED%8A%B8+OR+%EB%9D%BC%EB%A9%B4+OR+%EC%B9%98%ED%82%A8+OR+K%ED%91%B8%EB%93%9C+OR+%EB%B0%98%EC%B0%AC%29+%28%EC%9D%B8%EA%B8%B0+OR+%EC%97%B4%ED%92%8D+OR+%ED%8A%B8%EB%A0%8C%EB%93%9C%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
 )
 
 

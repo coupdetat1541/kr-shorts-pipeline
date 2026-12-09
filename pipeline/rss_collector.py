@@ -18,47 +18,86 @@ from pipeline.models import NewsItem
 
 logger = logging.getLogger(__name__)
 
-# Positive signals matching channel scope: Korean trends, daily culture, public manners, life issues
-POSITIVE_KEYWORDS: Tuple[str, ...] = (
+# High-CTR concrete Korean everyday topics that Japanese viewers strongly love (+4.0 pts each)
+HIGH_INTEREST_JP_KEYWORDS: Tuple[str, ...] = (
+    "편의점",
+    "카페",
+    "아아",
+    "아이스아메리카노",
+    "얼죽아",
+    "카공",
+    "스터디카페",
+    "배달",
+    "새벽배송",
+    "키오스크",
+    "무인",
+    "올리브영",
+    "다이소",
+    "팝업",
+    "성수",
+    "더현대",
+    "인생네컷",
+    "네컷사진",
+    "혼밥",
+    "반찬",
+    "셀프바",
+    "무한리필",
+    "웨이팅",
+    "줄서기",
+    "지하철",
+    "버스",
+    "라면",
+    "한강라면",
+    "치킨",
+    "디저트",
+    "김밥",
+    "떡볶이",
+    "붕어빵",
+    "호떡",
+    "K푸드",
+    "찜질방",
+    "코인노래방",
+    "PC방",
+    "도어락",
+    "분리수거",
+    "기후동행카드",
+    "외국인",
+)
+
+# Supporting cultural / manner / trend keywords (+1.5 pts each)
+SUPPORTING_KEYWORDS: Tuple[str, ...] = (
     "트렌드",
-    "문화",
     "매너",
     "에티켓",
-    "일상",
-    "생활",
     "유행",
     "습관",
     "공공장소",
-    "카페",
-    "편의점",
-    "지하철",
-    "버스",
-    "배달",
-    "키오스크",
-    "혼밥",
-    "직장",
-    "직장인",
     "MZ",
-    "청년",
-    "소비",
+    "신상",
+    "열풍",
+    "인기",
+    "꿀템",
+    "가성비",
+    "디토소비",
     "예절",
     "민폐",
-    "줄서기",
-    "주차",
-    "층간소음",
-    "리뷰",
     "포장",
     "결제",
-    "신상",
-    "팝업",
-    "아파트",
-    "식당",
+    "리뷰",
     "커피",
+    "식당",
     "음식",
+    "문화",
+    "소비",
+    "직장인",
 )
 
-# Negative signals to keep the channel away from hard politics, violent crime, disasters, finance tickers
+# Combined keyword tuple preserved for backwards compatibility
+POSITIVE_KEYWORDS: Tuple[str, ...] = HIGH_INTEREST_JP_KEYWORDS + SUPPORTING_KEYWORDS
+
+# Negative signals: hard politics, crime, disasters, finance tickers, AND boring local civic/welfare/PR press releases
 BLOCKED_KEYWORDS: Tuple[str, ...] = (
+    # Crime / politics / disaster / finance
     "살인",
     "사망",
     "숨져",
@@ -82,12 +121,80 @@ BLOCKED_KEYWORDS: Tuple[str, ...] = (
     "주가",
     "상장",
     "영업이익",
+    "실적",
     "부고",
     "인사",
     "화재",
     "참사",
     "지진",
     "태풍",
+    # Local government / welfare / school / bureaucratic PR press releases (low interest for Japanese viewers)
+    "복지관",
+    "도서관",
+    "문화센터",
+    "생활문화센터",
+    "생활문화축제",
+    "축제 성료",
+    "성료",
+    "개관",
+    "폐기물",
+    "임명",
+    "취임",
+    "위촉",
+    "업무협약",
+    "협약 체결",
+    "MOU",
+    "시상식",
+    "표창",
+    "수상",
+    "기부",
+    "후원",
+    "봉사활동",
+    "설명회",
+    "포럼",
+    "세미나",
+    "학술",
+    "교육청",
+    "고등학교",
+    "중학교",
+    "초등학교",
+    "군청",
+    "주민센터",
+    "다문화가정",
+    "장애인",
+    "경로당",
+    "조례",
+    "시의회",
+    "군의회",
+    "모집",
+    "참가자",
+    "김장교실",
+    "배출문화",
+    # Columns, labor strikes, corporate disputes, donations, and overseas-community news
+    "칼럼",
+    "사설",
+    "파업",
+    "노조",
+    "내용증명",
+    "소송",
+    "고소",
+    "기탁",
+    "차별",
+    "논란",
+    "시애틀",
+    "뉴욕",
+    "로스앤젤레스",
+)
+
+# Institutional / local-PR source names to skip automatically
+BLOCKED_SOURCES: Tuple[str, ...] = (
+    "복지관",
+    "교육신문",
+    "문화재단",
+    "시청",
+    "구청",
+    "군청",
+    "교육청",
 )
 
 # Also filter out articles whose headline explicitly compares Korea and Japan
@@ -150,12 +257,21 @@ def score_news_item(
     *,
     now: Optional[datetime] = None,
 ) -> float:
-    """Compute a deterministic relevance + freshness score for a candidate topic."""
+    """Compute a deterministic Japan-viewer-interest + freshness score for a candidate topic."""
     now = now or datetime.now(timezone.utc)
     score = 0.0
 
-    # Keyword relevance (diminishing returns so broad everyday topics rank cleanly)
-    score += min(len(matched_keywords), 5) * 2.5
+    # Tiered keyword relevance: strongly prioritize concrete Korean culture/food/cafe/store/manner topics
+    high_set = {kw.lower() for kw in HIGH_INTEREST_JP_KEYWORDS}
+    high_hits = [kw for kw in matched_keywords if kw.lower() in high_set]
+    support_hits = [kw for kw in matched_keywords if kw.lower() not in high_set]
+    score += min(len(high_hits), 4) * 4.0
+    score += min(len(support_hits), 4) * 1.5
+
+    # Title-direct bonus: concrete Korean topic right in the headline (not buried in boilerplate)
+    title_lower = title.lower()
+    if any(kw.lower() in title_lower for kw in HIGH_INTEREST_JP_KEYWORDS):
+        score += 3.0
 
     # Recency bonus (max +5.0 for fresh items within 24h, decaying over 7 days)
     if published_at is not None:
@@ -167,7 +283,7 @@ def score_news_item(
         elif age_hours <= 168:
             score += 1.5
 
-    # Context richness bonus (enough detail for Gemini to write an accurate 180-char observation)
+    # Context richness bonus
     if 15 <= len(title) <= 65:
         score += 1.5
     if len(summary) >= 40:
@@ -232,10 +348,14 @@ class RSSCollector:
             combined_text = f"{title} {summary}"
             if _contains_any(combined_text, BLOCKED_KEYWORDS):
                 continue
+            if _contains_any(str(source), BLOCKED_SOURCES):
+                continue
             if _contains_any(combined_text, JAPAN_COMPARISON_HINTS):
                 continue
 
             matched = _match_keywords(combined_text, POSITIVE_KEYWORDS)
+            if not matched:
+                continue
             score = score_news_item(
                 title=title,
                 summary=summary,
