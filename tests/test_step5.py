@@ -13,7 +13,7 @@ import pytest
 from googleapiclient.errors import HttpError
 
 from config import Settings
-from main import run_pipeline
+from main import _load_scheduled_topic, run_pipeline
 from pipeline.character_generator import CharacterSpriteSet
 from pipeline.history_store import HistoryStore
 from pipeline.image_generator import ImageAsset
@@ -337,3 +337,32 @@ def test_run_pipeline_dry_run_and_full_publish_flow(tmp_path: Path) -> None:
     assert reloaded_store.is_duplicate(topic)
     saved_summary = json.loads((output_dir / "run_summary.json").read_text(encoding="utf-8"))
     assert saved_summary["youtube_video_id"] == "vid_001"
+
+
+def test_load_scheduled_topic_only_matches_pinned_kst_date(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "scheduled_topics.json").write_text(
+        json.dumps(
+            {
+                "2026-12-10": {
+                    "title": "한국 겨울의 연례 대행사 '김장' 문화",
+                    "summary": "배추 수십 포기 버무리고 갓 삶은 수육과 함께 먹는 김장 문화",
+                    "keywords": ["김장", "김치"],
+                }
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    settings = Settings(output_dir=tmp_path / "output", history_file=data_dir / "published_history.json")
+
+    # 2026-12-10 16:17 KST == 2026-12-10 07:17 UTC -> matches pinned topic
+    hit = _load_scheduled_topic(settings, now_utc=datetime(2026, 12, 10, 7, 17, tzinfo=timezone.utc))
+    assert hit is not None
+    assert hit.item_id == "scheduled-topic-2026-12-10"
+    assert "김장" in hit.title
+
+    # 2026-12-11 16:17 KST == 2026-12-11 07:17 UTC -> automatically returns None (back to RSS)
+    miss = _load_scheduled_topic(settings, now_utc=datetime(2026, 12, 11, 7, 17, tzinfo=timezone.utc))
+    assert miss is None

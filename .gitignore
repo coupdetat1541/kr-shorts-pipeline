@@ -10,6 +10,8 @@ venv/
 .env
 client_secret*.json
 token.json
+vertex_key.json
+*service_account*.json
 
 # Generated runtime outputs
 output/*

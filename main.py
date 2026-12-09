@@ -15,7 +15,7 @@ import json
 import logging
 import sys
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -85,6 +85,48 @@ def _preflight_check(settings: Settings, *, dry_run: bool) -> None:
         settings.validate_youtube_config()
 
 
+def _load_scheduled_topic(
+    settings: Settings,
+    *,
+    now_utc: Optional[datetime] = None,
+) -> Optional[NewsItem]:
+    """Return a date-pinned NewsItem from `data/scheduled_topics.json` for today (KST), if configured."""
+    schedule_path = settings.history_file.parent / "scheduled_topics.json"
+    if not schedule_path.is_file():
+        return None
+    try:
+        raw = json.loads(schedule_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("Failed to parse %s (%s); falling back to RSS.", schedule_path, exc)
+        return None
+    if not isinstance(raw, dict):
+        return None
+
+    kst = timezone(timedelta(hours=9))
+    now = (now_utc or datetime.now(timezone.utc)).astimezone(kst)
+    today_kst = now.strftime("%Y-%m-%d")
+    entry = raw.get(today_kst)
+    if not isinstance(entry, dict):
+        return None
+
+    title = str(entry.get("title", "")).strip()
+    summary = str(entry.get("summary", "")).strip()
+    if not title:
+        return None
+
+    keywords = [str(k).strip() for k in (entry.get("keywords") or []) if str(k).strip()]
+    return NewsItem(
+        item_id=f"scheduled-topic-{today_kst}",
+        title=title,
+        summary=summary or title,
+        url=str(entry.get("url", "")).strip() or f"https://scheduled.local/{today_kst}",
+        source=str(entry.get("source", "Scheduled Topic")).strip() or "Scheduled Topic",
+        published_at=now.astimezone(timezone.utc),
+        matched_keywords=keywords,
+        score=999.0,
+    )
+
+
 def _sample_topic() -> NewsItem:
     return NewsItem(
         item_id="sample-kr-cafe-culture-001",
@@ -150,7 +192,15 @@ def run_pipeline(
             )
         topic = candidates[topic_index]
     else:
-        topic = collector.select_best_topic()
+        scheduled_topic = _load_scheduled_topic(settings)
+        if scheduled_topic is not None and not store.is_duplicate(scheduled_topic):
+            logger.info(
+                "Using date-pinned scheduled topic for today (KST): %s",
+                scheduled_topic.title,
+            )
+            topic = scheduled_topic
+        else:
+            topic = collector.select_best_topic()
     logger.info("Selected topic: %s (source=%s, score=%.2f)", topic.title, topic.source, topic.score)
 
     script: ShortsScript = scripter.generate_script(topic)
