@@ -112,18 +112,6 @@ jobs:
           fi
           python main.py $ARGS
 
-      - name: Upload run artifacts (script, summary, video)
-        if: always() && steps.gate.outputs.should_run == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: shorts-output-${{ github.run_number }}
-          path: |
-            output/script.json
-            output/run_summary.json
-            output/output.mp4
-          retention-days: 7
-          if-no-files-found: ignore
-
       - name: Commit updated published history to prevent duplicates
         if: success() && steps.gate.outputs.should_run == 'true' && inputs.dry_run != true
         run: |
@@ -136,3 +124,60 @@ jobs:
           else
             echo "No changes to data/published_history.json"
           fi
+
+      - name: Prepare dated MP4 & verify output files
+        id: prep_artifacts
+        if: always() && steps.gate.outputs.should_run == 'true'
+        run: |
+          echo "=== Files in output/ ==="
+          ls -lh output/ || true
+          DATE_KST="$(TZ=Asia/Seoul date +%Y-%m-%d)"
+          MP4_NAME="shorts-${DATE_KST}-run${{ github.run_number }}.mp4"
+          if [ -f "output/output.mp4" ]; then
+            cp "output/output.mp4" "output/${MP4_NAME}"
+            echo "mp4_path=output/${MP4_NAME}" >> "$GITHUB_OUTPUT"
+            echo "mp4_name=${MP4_NAME}" >> "$GITHUB_OUTPUT"
+            echo "has_mp4=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::output/output.mp4 was not found after pipeline run."
+            echo "has_mp4=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload MP4 video artifact (direct download, no zip)
+        id: upload_mp4
+        if: always() && steps.prep_artifacts.outputs.has_mp4 == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.prep_artifacts.outputs.mp4_path }}
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload script & run summary bundle
+        id: upload_meta
+        if: always() && steps.gate.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: shorts-meta-${{ github.run_number }}
+          path: |
+            output/script.json
+            output/run_summary.json
+          retention-days: 14
+          if-no-files-found: warn
+          overwrite: true
+
+      - name: Write artifact download summary
+        if: always() && steps.gate.outputs.should_run == 'true'
+        run: |
+          {
+            echo "### Generated Shorts Artifacts"
+            if [ -n "${{ steps.upload_mp4.outputs.artifact-id }}" ]; then
+              echo "- **MP4 Video**: [${{ steps.prep_artifacts.outputs.mp4_name }}](${{ steps.upload_mp4.outputs.artifact-url }}) (ID: \`${{ steps.upload_mp4.outputs.artifact-id }}\`)"
+            else
+              echo "- **MP4 Video**: not uploaded (check \`Prepare dated MP4\` log above)"
+            fi
+            if [ -n "${{ steps.upload_meta.outputs.artifact-id }}" ]; then
+              echo "- **Script & Summary**: [shorts-meta-${{ github.run_number }}](${{ steps.upload_meta.outputs.artifact-url }})"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
