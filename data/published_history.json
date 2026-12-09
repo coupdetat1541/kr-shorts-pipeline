@@ -33,6 +33,17 @@
       "video_id": "Q_YIYiNxIz4",
       "status": "published",
       "created_at": "2026-12-09T10:50:33.093799Z"
+    },
+    {
+      "item_id": "scheduled-topic-2026-12-10",
+      "url": "https://scheduled.local/2026-12-10",
+      "title": "한국 겨울의 연례 대행사 '김장' 문화, 배추 수십 포기 버무리고 갓 삶은 수육에 겉절이 한 점",
+      "normalized_title": "한국 겨울의 연례 대행사 김장 문화 배추 수십 포기 버무리고 갓 삶은 수육에 겉절이 한 점",
+      "source": "Scheduled Topic",
+      "script_title_ja": "韓国冬の風物詩 キムジャンと専用冷蔵庫",
+      "video_id": "tiCSdI_4yOk",
+      "status": "published",
+      "created_at": "2026-12-09T17:04:06.184724Z"
     }
   ]
 }
