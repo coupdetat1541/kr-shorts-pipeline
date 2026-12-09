@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, List, Optional
 
@@ -22,6 +23,33 @@ logger = logging.getLogger(__name__)
 YOUTUBE_TOKEN_URI = "https://oauth2.googleapis.com/token"
 YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
 RETRIABLE_HTTP_STATUS = {500, 502, 503, 504}
+_KST = timezone(timedelta(hours=9))
+
+
+def compute_next_publish_at_iso(
+    publish_time_kst: str = "19:00",
+    *,
+    now_utc: Optional[datetime] = None,
+    min_lead_minutes: int = 5,
+) -> str:
+    """Compute the next upcoming RFC 3339 KST timestamp (e.g., `2026-12-09T19:00:00+09:00`) for YouTube `publishAt`.
+
+    If today's target KST time is already past (or within `min_lead_minutes`), automatically rolls to tomorrow
+    so YouTube Data API v3 never rejects a past `publishAt` timestamp.
+    """
+    raw = (publish_time_kst or "19:00").strip()
+    parts = raw.split(":")
+    if len(parts) != 2:
+        raise ValueError(f"YOUTUBE_PUBLISH_TIME_KST must be HH:MM (e.g., '19:00'), got: {publish_time_kst!r}")
+    hour, minute = int(parts[0]), int(parts[1])
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        raise ValueError(f"Invalid HH:MM time for YOUTUBE_PUBLISH_TIME_KST: {publish_time_kst!r}")
+
+    now_kst = (now_utc or datetime.now(timezone.utc)).astimezone(_KST)
+    candidate = now_kst.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if candidate <= now_kst + timedelta(minutes=min_lead_minutes):
+        candidate += timedelta(days=1)
+    return candidate.isoformat()
 
 
 @dataclass(frozen=True)
@@ -32,6 +60,7 @@ class UploadResult:
     url: str
     title: str
     privacy_status: str
+    publish_at: Optional[str] = None
 
 
 def build_shorts_title(raw_title: str) -> str:
@@ -133,6 +162,7 @@ class YouTubeUploader:
         script: ShortsScript,
         topic: Optional[NewsItem] = None,
         privacy_status: Optional[str] = None,
+        publish_at_iso: Optional[str] = None,
         max_retries: int = 3,
     ) -> UploadResult:
         """Upload `video_path` as a YouTube Short using resumable upload."""
@@ -140,14 +170,31 @@ class YouTubeUploader:
             raise FileNotFoundError(f"Upload video file not found: {video_path}")
 
         effective_privacy = (privacy_status or self.settings.youtube_privacy_status).strip().lower()
-        if effective_privacy not in {"private", "unlisted", "public"}:
+        if effective_privacy not in {"private", "unlisted", "public", "scheduled"}:
             raise ValueError(
-                f"Invalid privacy_status: {effective_privacy!r}. Expected private, unlisted, or public."
+                f"Invalid privacy_status: {effective_privacy!r}. Expected private, unlisted, public, or scheduled."
             )
 
         title = build_shorts_title(script.title)
         description = build_shorts_description(script, topic=topic)
         tags = sanitize_youtube_tags(script.tags)
+
+        scheduled_publish_at: Optional[str] = None
+        if effective_privacy == "scheduled":
+            # YouTube Data API v3 requires privacyStatus="private" alongside RFC 3339 `publishAt`
+            api_privacy = "private"
+            scheduled_publish_at = publish_at_iso or compute_next_publish_at_iso(
+                self.settings.youtube_publish_time_kst
+            )
+        else:
+            api_privacy = effective_privacy
+
+        status_payload: dict[str, Any] = {
+            "privacyStatus": api_privacy,
+            "selfDeclaredMadeForKids": False,
+        }
+        if scheduled_publish_at:
+            status_payload["publishAt"] = scheduled_publish_at
 
         body = {
             "snippet": {
@@ -158,10 +205,7 @@ class YouTubeUploader:
                 "defaultLanguage": "ja",
                 "defaultAudioLanguage": "ja",
             },
-            "status": {
-                "privacyStatus": effective_privacy,
-                "selfDeclaredMadeForKids": False,
-            },
+            "status": status_payload,
         }
 
         service = self._get_service()
@@ -178,9 +222,10 @@ class YouTubeUploader:
         )
 
         logger.info(
-            "Uploading %s to YouTube (privacy=%s, title=%r)...",
+            "Uploading %s to YouTube (privacy=%s, publishAt=%s, title=%r)...",
             video_path.name,
             effective_privacy,
+            scheduled_publish_at or "immediate",
             title,
         )
 
@@ -212,12 +257,18 @@ class YouTubeUploader:
             raise RuntimeError(f"YouTube upload response did not include a video ID: {response}")
 
         url = f"https://youtube.com/shorts/{video_id}"
-        logger.info("YouTube Shorts uploaded successfully: %s (privacy=%s)", url, effective_privacy)
+        logger.info(
+            "YouTube Shorts uploaded successfully: %s (privacy=%s, publishAt=%s)",
+            url,
+            effective_privacy,
+            scheduled_publish_at or "immediate",
+        )
         return UploadResult(
             video_id=video_id,
             url=url,
             title=title,
             privacy_status=effective_privacy,
+            publish_at=scheduled_publish_at,
         )
 
 
@@ -234,9 +285,9 @@ def _cli() -> None:
     parser.add_argument("--script-json", type=Path, default=Path("output/script.json"), help="Path to script.json.")
     parser.add_argument(
         "--privacy",
-        choices=["private", "unlisted", "public"],
+        choices=["private", "unlisted", "public", "scheduled"],
         default=None,
-        help="Override YOUTUBE_PRIVACY_STATUS (default from .env, safe default: private).",
+        help="Override YOUTUBE_PRIVACY_STATUS (private | unlisted | public | scheduled for 19:00 KST).",
     )
     args = parser.parse_args()
 

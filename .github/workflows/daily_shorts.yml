@@ -2,8 +2,9 @@ name: Daily YouTube Shorts Pipeline
 
 on:
   schedule:
-    # Triggers daily at 10:15 UTC = 19:15 KST/JST (Dec 2026: Mon-Fri only to fit remaining credit; Jan 2027+: daily 1/day)
-    - cron: "15 10 * * *"
+    # Triggers early at 07:17 UTC = 16:17 KST/JST (~2h40m BEFORE 19:00 so GitHub cron jitter never misses 19:00 sharp!)
+    # Dec 2026: Mon-Fri only to fit remaining credit; Jan 2027+: daily 1/day
+    - cron: "17 7 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -11,10 +12,11 @@ on:
         type: boolean
         default: false
       privacy_status:
-        description: "YouTube privacy status override"
+        description: "YouTube privacy status override (use 'scheduled' for exact 19:00:00 KST publish)"
         type: choice
         options:
           - private
+          - scheduled
           - unlisted
           - public
         default: private
@@ -84,6 +86,7 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY_STATUS: ${{ inputs.privacy_status || vars.YOUTUBE_PRIVACY_STATUS || 'private' }}
+          YOUTUBE_PUBLISH_TIME_KST: ${{ vars.YOUTUBE_PUBLISH_TIME_KST || '19:00' }}
           TTS_PROVIDER: ${{ vars.TTS_PROVIDER || 'gemini' }}
           GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || 'Alnilam' }}
           GEMINI_KR_TTS_VOICES: ${{ vars.GEMINI_KR_TTS_VOICES || 'Alnilam,Erinome' }}

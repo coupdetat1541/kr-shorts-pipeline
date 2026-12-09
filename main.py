@@ -356,9 +356,9 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--privacy",
-        choices=["private", "unlisted", "public"],
+        choices=["private", "unlisted", "public", "scheduled"],
         default=None,
-        help="Override YOUTUBE_PRIVACY_STATUS for this run (default from .env, safe default: private).",
+        help="Override YOUTUBE_PRIVACY_STATUS for this run (private | unlisted | public | scheduled).",
     )
     parser.add_argument(
         "--tts-provider",

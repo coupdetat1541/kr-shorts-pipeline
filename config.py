@@ -273,6 +273,9 @@ class Settings:
     youtube_privacy_status: str = field(
         default_factory=lambda: os.getenv("YOUTUBE_PRIVACY_STATUS", "private").strip().lower()
     )
+    youtube_publish_time_kst: str = field(
+        default_factory=lambda: os.getenv("YOUTUBE_PUBLISH_TIME_KST", "19:00").strip()
+    )
     youtube_category_id: str = field(
         default_factory=lambda: os.getenv("YOUTUBE_CATEGORY_ID", "22").strip()
     )
@@ -298,7 +301,7 @@ class Settings:
 
     def validate_youtube_config(self) -> None:
         """Validate YouTube upload configuration (used in Step 5)."""
-        allowed_privacy = {"private", "unlisted", "public"}
+        allowed_privacy = {"private", "unlisted", "public", "scheduled"}
         if self.youtube_privacy_status not in allowed_privacy:
             raise ValueError(
                 f"YOUTUBE_PRIVACY_STATUS must be one of {sorted(allowed_privacy)}, "

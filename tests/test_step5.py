@@ -26,6 +26,7 @@ from pipeline.youtube_uploader import (
     YouTubeUploader,
     build_shorts_description,
     build_shorts_title,
+    compute_next_publish_at_iso,
     sanitize_youtube_tags,
 )
 
@@ -109,6 +110,42 @@ def test_youtube_metadata_formatting_helpers() -> None:
 
     tags = sanitize_youtube_tags(script.tags)
     assert tags == ["韓国", "韓国文化", "韓国語", "Shorts"]
+
+    # Scheduled publishAt helper: 16:20 KST -> today 19:00 KST; 19:05 KST -> tomorrow 19:00 KST
+    early_utc = datetime(2026, 12, 9, 7, 20, 0, tzinfo=timezone.utc)  # 16:20 KST
+    assert compute_next_publish_at_iso("19:00", now_utc=early_utc) == "2026-12-09T19:00:00+09:00"
+    late_utc = datetime(2026, 12, 9, 10, 5, 0, tzinfo=timezone.utc)  # 19:05 KST
+    assert compute_next_publish_at_iso("19:00", now_utc=late_utc) == "2026-12-10T19:00:00+09:00"
+
+
+def test_youtube_uploader_scheduled_publish_sets_private_and_publish_at(tmp_path: Path) -> None:
+    video_file = tmp_path / "output.mp4"
+    video_file.write_bytes(b"fake-mp4-data")
+
+    fake_request = MagicMock()
+    fake_request.next_chunk.return_value = (None, {"id": "sched123"})
+    fake_videos = MagicMock()
+    fake_videos.insert.return_value = fake_request
+    fake_service = MagicMock()
+    fake_service.videos.return_value = fake_videos
+
+    settings = Settings(
+        output_dir=tmp_path,
+        youtube_privacy_status="scheduled",
+        youtube_publish_time_kst="19:00",
+    )
+    uploader = YouTubeUploader(settings, youtube_service=fake_service)
+    res = uploader.upload(
+        video_path=video_file,
+        script=_sample_script(),
+        publish_at_iso="2026-12-10T19:00:00+09:00",
+    )
+    assert res.video_id == "sched123"
+    assert res.privacy_status == "scheduled"
+    assert res.publish_at == "2026-12-10T19:00:00+09:00"
+    sent_status = fake_videos.insert.call_args.kwargs["body"]["status"]
+    assert sent_status["privacyStatus"] == "private"
+    assert sent_status["publishAt"] == "2026-12-10T19:00:00+09:00"
 
 
 def test_youtube_uploader_resumable_upload_and_transient_retry(
