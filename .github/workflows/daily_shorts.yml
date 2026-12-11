@@ -117,11 +117,22 @@ jobs:
           GEMINI_VIDEO_EXTEND_TURNS: ${{ vars.GEMINI_VIDEO_EXTEND_TURNS || '0' }}
           RSS_FEED_URLS: ${{ vars.RSS_FEED_URLS || '' }}
         run: |
+          set -o pipefail
           ARGS=""
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS="--dry-run"
           fi
-          python main.py $ARGS
+          python main.py $ARGS 2>&1 | tee pipeline.log
+
+      - name: Surface pipeline error as annotation (readable without GitHub login)
+        if: failure() && steps.gate.outputs.should_run == 'true'
+        run: |
+          if [ -f pipeline.log ]; then
+            TAIL="$(tail -n 18 pipeline.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::error title=Pipeline failure (last log lines)::${TAIL}"
+          else
+            echo "::error title=Pipeline failure::pipeline.log not created (crashed before start)"
+          fi
 
       - name: Commit updated published history to prevent duplicates
         if: success() && steps.gate.outputs.should_run == 'true' && inputs.dry_run != true

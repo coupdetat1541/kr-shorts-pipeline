@@ -28,3 +28,8 @@ google-auth-httplib2>=0.2.0
 # Testing
 # ==============================================================================
 pytest>=8.3.0
+
+# Explicit deps for Vertex AI service-account auth (JWT signing + token refresh)
+google-auth>=2.30.0
+cryptography>=42.0.0
+requests>=2.32.0
