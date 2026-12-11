@@ -8,6 +8,8 @@ Supports:
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import os
@@ -30,7 +32,7 @@ def resolve_vertex_credentials_info(settings: Settings) -> Optional[Tuple[dict[s
     """Return `(service_account_info_dict, project_id)` when Vertex credentials are available."""
     raw_json = (settings.vertex_credentials_json or "").strip()
     if raw_json:
-        info = json.loads(raw_json)
+        info = _parse_vertex_credentials_json(raw_json)
         project_id = (settings.vertex_project_id or str(info.get("project_id", ""))).strip()
         if not project_id:
             raise ValueError("GOOGLE_APPLICATION_CREDENTIALS_JSON에 project_id가 없습니다.")
@@ -68,6 +70,31 @@ def is_vertex_enabled(settings: Settings) -> bool:
         return True
     # auto: prefer Vertex AI whenever valid service account credentials exist
     return resolve_vertex_credentials_info(settings) is not None
+
+
+def _parse_vertex_credentials_json(raw_json: str) -> dict[str, Any]:
+    """Parse the service-account JSON secret (tolerates BOM / surrounding spaces / base64-encoded JSON).
+
+    An invalid value fails loudly on purpose: silently falling back to the AI Studio API key would bill the card.
+    """
+    text = (raw_json or "").strip().lstrip("\ufeff").strip()
+    if not text.startswith("{"):
+        try:
+            decoded = base64.b64decode(text, validate=True).decode("utf-8").strip()
+            if decoded.startswith("{"):
+                text = decoded
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            pass
+    try:
+        info = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"GOOGLE_APPLICATION_CREDENTIALS_JSON 시크릿이 올바른 JSON이 아닙니다 ({exc}). "
+            "카드 결제 방지를 위해 중단합니다. vertex_key.json 전체 내용을 다시 붙여넣어 주세요."
+        ) from exc
+    if not isinstance(info, dict):
+        raise ValueError("GOOGLE_APPLICATION_CREDENTIALS_JSON 시크릿은 JSON 객체여야 합니다.")
+    return info
 
 
 def _build_vertex_credentials(info: dict[str, Any]) -> Any:

@@ -120,3 +120,29 @@ def test_vertex_backend_resolution_rules(tmp_path: Path) -> None:
     fake_key.write_text('{"project_id": "demo-proj"}', encoding="utf-8")
     s_auto = Settings(gemini_backend="auto", vertex_credentials_path=fake_key, vertex_credentials_json="")
     assert is_vertex_enabled(s_auto) is True
+
+
+def test_vertex_secret_parsing_tolerant_but_never_silently_falls_back_to_card(tmp_path: Path) -> None:
+    import base64
+
+    import pytest
+
+    from pipeline.vertex_client import resolve_vertex_credentials_info
+
+    missing = tmp_path / "missing.json"
+    raw = '{"project_id": "demo-proj", "client_email": "a@b.c"}'
+
+    # BOM / surrounding whitespace and base64-encoded secrets are accepted
+    for variant in ("\ufeff  " + raw + "\n", base64.b64encode(raw.encode()).decode()):
+        s = Settings(gemini_backend="auto", vertex_credentials_path=missing, vertex_credentials_json=variant)
+        info, project = resolve_vertex_credentials_info(s)
+        assert project == "demo-proj"
+
+    # Empty secret -> Vertex simply not configured
+    s_empty = Settings(gemini_backend="auto", vertex_credentials_path=missing, vertex_credentials_json="")
+    assert resolve_vertex_credentials_info(s_empty) is None
+
+    # Garbage secret -> loud failure (would otherwise silently bill the card via the API key)
+    s_bad = Settings(gemini_backend="auto", vertex_credentials_path=missing, vertex_credentials_json="not json at all")
+    with pytest.raises(ValueError):
+        resolve_vertex_credentials_info(s_bad)
