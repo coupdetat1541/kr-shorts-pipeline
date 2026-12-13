@@ -534,14 +534,24 @@ class BackgroundVideoGenerator:
                 self.settings.gemini_image_model,
                 self.settings.vertex_location,
             )
-            kf_resp = img_client.models.generate_content(
-                model=self.settings.gemini_image_model,
-                contents=kf_contents,
-                config=types.GenerateContentConfig(
-                    response_modalities=["IMAGE"],
-                    image_config=types.ImageConfig(aspect_ratio=self.settings.video.aspect_ratio),
-                ),
-            )
+            kf_resp = None
+            for attempt in range(1, 6):
+                try:
+                    kf_resp = img_client.models.generate_content(
+                        model=self.settings.gemini_image_model,
+                        contents=kf_contents,
+                        config=types.GenerateContentConfig(
+                            response_modalities=["IMAGE"],
+                            image_config=types.ImageConfig(aspect_ratio=self.settings.video.aspect_ratio),
+                        ),
+                    )
+                    break
+                except Exception as exc:
+                    if attempt >= 5 or not any(k in str(exc).lower() for k in ("429", "resource_exhausted", "503", "disconnected")):
+                        raise
+                    wait_s = 15 * attempt
+                    logger.warning("  [Act %d/%d] Keyframe 429/transient error (%s); retrying in %ds...", idx, clip_count, str(exc)[:120], wait_s)
+                    time.sleep(wait_s)
             kf_bytes: Optional[bytes] = None
             for cand in getattr(kf_resp, "candidates", None) or []:
                 for part in getattr(cand.content, "parts", None) or []:
@@ -597,14 +607,24 @@ class BackgroundVideoGenerator:
             )
             end_kf_bytes: Optional[bytes] = None
             try:
-                end_resp = img_client.models.generate_content(
-                    model=self.settings.gemini_image_model,
-                    contents=end_kf_contents,
-                    config=types.GenerateContentConfig(
-                        response_modalities=["IMAGE"],
-                        image_config=types.ImageConfig(aspect_ratio=self.settings.video.aspect_ratio),
-                    ),
-                )
+                end_resp = None
+                for attempt in range(1, 6):
+                    try:
+                        end_resp = img_client.models.generate_content(
+                            model=self.settings.gemini_image_model,
+                            contents=end_kf_contents,
+                            config=types.GenerateContentConfig(
+                                response_modalities=["IMAGE"],
+                                image_config=types.ImageConfig(aspect_ratio=self.settings.video.aspect_ratio),
+                            ),
+                        )
+                        break
+                    except Exception as exc:
+                        if attempt >= 5 or not any(k in str(exc).lower() for k in ("429", "resource_exhausted", "503", "disconnected")):
+                            raise
+                        wait_s = 15 * attempt
+                        logger.warning("  [Act %d/%d] End-frame 429/transient error (%s); retrying in %ds...", idx, clip_count, str(exc)[:120], wait_s)
+                        time.sleep(wait_s)
                 for cand in getattr(end_resp, "candidates", None) or []:
                     for part in getattr(cand.content, "parts", None) or []:
                         inline = getattr(part, "inline_data", None)

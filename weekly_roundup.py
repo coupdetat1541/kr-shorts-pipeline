@@ -259,6 +259,33 @@ def generate_weekly_script(
     raise RuntimeError(f"Weekly script failed validation after 3 attempts: {last_violations}")
 
 
+def _call_with_429_retry(fn: Any, *, label: str, max_attempts: int = 6) -> Any:
+    """Retry transient Vertex AI 429/503/disconnect errors with exponential backoff."""
+    delays = (12, 24, 40, 60, 75)
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return fn()
+        except Exception as exc:
+            msg = str(exc).lower()
+            is_retryable = any(
+                tok in msg
+                for tok in ("429", "resource_exhausted", "too many requests", "503", "unavailable", "disconnected", "timeout")
+            )
+            if not is_retryable or attempt >= max_attempts:
+                raise
+            wait_sec = delays[min(attempt - 1, len(delays) - 1)]
+            logger.warning(
+                "Transient Vertex AI error on %s (attempt %d/%d: %s). Retrying in %ds...",
+                label,
+                attempt,
+                max_attempts,
+                str(exc)[:140],
+                wait_sec,
+            )
+            time.sleep(wait_sec)
+    raise RuntimeError(f"{label} failed after {max_attempts} attempts")
+
+
 def _generate_16_9_scene(
     settings: Settings,
     *,
@@ -285,14 +312,19 @@ def _generate_16_9_scene(
         "widescreen 16:9 composition, keep bottom 20% cleanly uncluttered for subtitles and top-left area softly "
         "clear for a rank badge. Strictly NO text, NO subtitles, NO HUD, NO watermarks."
     )
-    resp = client.models.generate_content(
-        model=settings.gemini_image_model,
-        contents=[types.Part.from_bytes(data=ref_bytes, mime_type="image/png"), full_prompt],
-        config=types.GenerateContentConfig(
-            response_modalities=["IMAGE"],
-            image_config=types.ImageConfig(aspect_ratio="16:9"),
+    resp = _call_with_429_retry(
+        lambda: client.models.generate_content(
+            model=settings.gemini_image_model,
+            contents=[types.Part.from_bytes(data=ref_bytes, mime_type="image/png"), full_prompt],
+            config=types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+                image_config=types.ImageConfig(aspect_ratio="16:9"),
+            ),
         ),
+        label=f"16:9 image ({out_path.name})",
     )
+    # Gentle pacing to avoid Vertex AI per-minute burst 429s across 7+ consecutive images
+    time.sleep(4)
     raw_bytes: Optional[bytes] = None
     for cand in getattr(resp, "candidates", None) or []:
         for part in getattr(cand.content, "parts", None) or []:
@@ -330,25 +362,28 @@ def _animate_scene_veo_16_9(
         # 1) Generate matching 16:9 End Frame anchored to BOTH marshmallow_ref & start frame (prevents eye drift!)
         end_bytes: Optional[bytes] = None
         try:
-            end_resp = img_client.models.generate_content(
-                model=settings.gemini_image_model,
-                contents=[
-                    types.Part.from_bytes(data=ref_bytes, mime_type="image/png"),
-                    types.Part.from_bytes(data=start_bytes, mime_type="image/png"),
-                    (
-                        f"Reference Image 1 is the EXACT character sheet; Reference Image 2 is the starting frame. "
-                        f"{_STRICT_MARSHMALLOW_LOCK}\n\n"
-                        "END FRAME OF THIS 8-SECOND 16:9 SHOT: Keep the EXACT same Korean location, lighting, "
-                        "camera angle, and active posture as Reference Image 2, just 6 seconds later in the same "
-                        "continuous motion (slightly advanced hand/prop movement). Preserve the EXACT sculpted 3D "
-                        "HALF-LIDDED SLEEPY DEADPAN EYES and tiny flat horizontal mouth from Reference Image 1—zero "
-                        "eyebrows, zero flat black dot eyes, zero open smile. Widescreen 16:9 photo, no text."
+            end_resp = _call_with_429_retry(
+                lambda: img_client.models.generate_content(
+                    model=settings.gemini_image_model,
+                    contents=[
+                        types.Part.from_bytes(data=ref_bytes, mime_type="image/png"),
+                        types.Part.from_bytes(data=start_bytes, mime_type="image/png"),
+                        (
+                            f"Reference Image 1 is the EXACT character sheet; Reference Image 2 is the starting frame. "
+                            f"{_STRICT_MARSHMALLOW_LOCK}\n\n"
+                            "END FRAME OF THIS 8-SECOND 16:9 SHOT: Keep the EXACT same Korean location, lighting, "
+                            "camera angle, and active posture as Reference Image 2, just 6 seconds later in the same "
+                            "continuous motion (slightly advanced hand/prop movement). Preserve the EXACT sculpted 3D "
+                            "HALF-LIDDED SLEEPY DEADPAN EYES and tiny flat horizontal mouth from Reference Image 1—zero "
+                            "eyebrows, zero flat black dot eyes, zero open smile. Widescreen 16:9 photo, no text."
+                        ),
+                    ],
+                    config=types.GenerateContentConfig(
+                        response_modalities=["IMAGE"],
+                        image_config=types.ImageConfig(aspect_ratio="16:9"),
                     ),
-                ],
-                config=types.GenerateContentConfig(
-                    response_modalities=["IMAGE"],
-                    image_config=types.ImageConfig(aspect_ratio="16:9"),
                 ),
+                label=f"16:9 {label} end-frame",
             )
             for cand in getattr(end_resp, "candidates", None) or []:
                 for part in getattr(cand.content, "parts", None) or []:
