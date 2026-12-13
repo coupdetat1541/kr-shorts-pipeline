@@ -19,11 +19,11 @@ on:
           - public
         default: default
       animate_opening:
-        description: "Animate 8s 16:9 opening via Vertex Veo 3.1 Fast"
+        description: "Animate 6s 16:9 opening via Vertex Veo 3.1 Fast"
         type: boolean
         default: true
-      animate_rank1:
-        description: "Animate 8s 16:9 Rank #1 via Vertex Veo 3.1 Fast (Option B)"
+      animate_all_ranks:
+        description: "Animate 6s 16:9 live Veo clip on all 5 ranks + 3-cut dynamic editing"
         type: boolean
         default: true
 
@@ -37,7 +37,7 @@ concurrency:
 jobs:
   generate-weekly-roundup:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -83,8 +83,8 @@ jobs:
           if [ "${{ inputs.animate_opening }}" = "false" ]; then
             ARGS="$ARGS --no-veo-opening"
           fi
-          if [ "${{ inputs.animate_rank1 }}" = "false" ]; then
-            ARGS="$ARGS --no-veo-rank1"
+          if [ "${{ inputs.animate_all_ranks }}" = "false" ]; then
+            ARGS="$ARGS --no-veo-ranks"
           fi
           python weekly_roundup.py $ARGS 2>&1 | tee weekly_pipeline.log
 

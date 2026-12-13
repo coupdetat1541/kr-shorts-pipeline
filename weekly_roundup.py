@@ -85,12 +85,16 @@ STRICT RULES:
    - Present exactly 5 items ordered from rank 5 down to rank 1 (5, 4, 3, 2, 1), building excitement toward #1.
    - Each item covers ONE concrete, vivid Korean topic from the provided 5 articles (no merging unrelated topics).
    - Each item includes 1 practical, real Korean word/phrase (`korean_expression`) directly tied to that trend.
-3. CHARACTER VISUAL PROMPTS (16:9 widescreen):
-   - Every `scene_prompt` describes a real modern South Korean 16:9 cinematic documentary scene featuring our
+3. CHARACTER VISUAL PROMPTS (16:9 widescreen — 3 DYNAMIC CUTS PER RANK):
+   - Every scene prompt describes a real modern South Korean 16:9 cinematic documentary scene featuring our
      1.5-head-tall bare white rounded-square marshmallow protagonist (half-lidded deadpan eyes, thin black limbs,
      NO clothes/scarves/aprons/glasses).
-   - Opening & Ranks 5..1 show the marshmallow actively observing/experiencing the Korean trend in natural 3/4 poses
-     (NO thumbs-up yet).
+   - For EACH of the 5 ranks, provide **3 distinct camera angles** so the video cuts dynamically every 6–7 seconds:
+     * `scene_prompt`: Medium-wide active establishing shot (animated into a 6s live-motion video clip!).
+     * `cut2_closeup_prompt`: Closer side-angle / over-the-shoulder shot of the marshmallow actively handling,
+       tasting, or browsing the key Korean food/product/trend.
+     * `cut3_detail_prompt`: Crisp detail/reaction shot highlighting the hero item/atmosphere with the marshmallow.
+   - Opening & Ranks 5..1 show active natural 3/4 poses (NO thumbs-up yet).
    - ONLY `closing_scene_prompt` shows the marshmallow facing the camera with its deadpan half-lidded expression
      giving a crisp matte-black-hand thumbs-up gesture.
 4. SUBTITLES:
@@ -105,6 +109,16 @@ class WeeklyRankItem(BaseModel):
     subtitles: List[str] = Field(..., min_length=4, max_length=12)
     korean_expression: KoreanExpression
     scene_prompt: str = Field(..., min_length=40, max_length=700)
+    cut2_closeup_prompt: str = Field(
+        default="",
+        max_length=700,
+        description="Dynamic closer/side-angle 16:9 shot continuing this rank's story (6-8s cut 2).",
+    )
+    cut3_detail_prompt: str = Field(
+        default="",
+        max_length=700,
+        description="Vibrant detail/reaction 16:9 shot completing this rank's story (6-8s cut 3).",
+    )
 
 
 class WeeklyRoundupScript(BaseModel):
@@ -392,8 +406,9 @@ def _animate_scene_veo_16_9(
     scene_prompt: str,
     out_mp4: Path,
     label: str = "opening",
+    duration_sec: int = 6,
 ) -> Optional[Path]:
-    """Animate a 16:9 scene with Vertex Veo 3.1 Fast (8s, 720p, no audio) + First/Last Frame eye lock."""
+    """Animate a 16:9 scene with Vertex Veo 3.1 Fast (6s, 720p, no audio) + First/Last Frame eye lock."""
     try:
         start_bytes = keyframe_path.read_bytes()
         img_client = create_genai_client(settings, location=settings.vertex_location)
@@ -439,16 +454,17 @@ def _animate_scene_veo_16_9(
             logger.warning("16:9 %s end-frame skipped (%s).", label, exc)
 
         logger.info(
-            "Animating 16:9 %s via %s (8s 720p, generate_audio=False, last_frame=%s)...",
+            "Animating 16:9 %s via %s (%ds 720p, generate_audio=False, last_frame=%s)...",
             label,
             settings.vertex_video_model,
+            duration_sec,
             "yes" if end_bytes else "no",
         )
         t0 = time.monotonic()
         veo_cfg: dict[str, Any] = {
             "aspect_ratio": "16:9",
             "resolution": "720p",
-            "duration_seconds": 8,
+            "duration_seconds": duration_sec,
             "number_of_videos": 1,
             "generate_audio": False,
             "negative_prompt": (
@@ -460,18 +476,21 @@ def _animate_scene_veo_16_9(
         if end_bytes:
             veo_cfg["last_frame"] = types.Image(image_bytes=end_bytes, mime_type="image/png")
 
-        op = vid_client.models.generate_videos(
-            model=settings.vertex_video_model,
-            source=types.GenerateVideosSource(
-                prompt=(
-                    f"Smooth cinematic 16:9 widescreen 35mm documentary motion from the starting frame to the ending "
-                    f"frame: {scene_prompt}. Keep the exact matte off-white rounded-square marshmallow block, "
-                    "sculpted 3D white half-lidded deadpan eyelids, tiny flat mouth, and thin matte-black limbs "
-                    "100% identical on every single frame. Gentle camera glide, realistic lighting."
+        op = _call_with_429_retry(
+            lambda: vid_client.models.generate_videos(
+                model=settings.vertex_video_model,
+                source=types.GenerateVideosSource(
+                    prompt=(
+                        f"Smooth cinematic 16:9 widescreen 35mm documentary motion from the starting frame to the ending "
+                        f"frame: {scene_prompt}. Keep the exact matte off-white rounded-square marshmallow block, "
+                        "sculpted 3D white half-lidded deadpan eyelids, tiny flat mouth, and thin matte-black limbs "
+                        "100% identical on every single frame. Gentle camera glide, realistic lighting."
+                    ),
+                    image=types.Image(image_bytes=start_bytes, mime_type="image/png"),
                 ),
-                image=types.Image(image_bytes=start_bytes, mime_type="image/png"),
+                config=types.GenerateVideosConfig(**veo_cfg),
             ),
-            config=types.GenerateVideosConfig(**veo_cfg),
+            label=f"Veo 16:9 {label}",
         )
         while not op.done:
             if time.monotonic() - t0 > 300:
@@ -546,9 +565,39 @@ def render_weekly_thumbnail(
     return out_jpg
 
 
+def _render_dynamic_still(img: Image.Image, progress: float, style_idx: int) -> Image.Image:
+    """Apply varied documentary camera moves (zoom-in, left-to-right dolly pan, zoom-out)."""
+    p = min(1.0, max(0.0, progress))
+    mode = style_idx % 3
+    if mode == 0:
+        # Smooth zoom-in 1.00 -> 1.10
+        zoom = 1.0 + 0.10 * p
+        crop_w, crop_h = int(W_16_9 / zoom), int(H_16_9 / zoom)
+        left = (W_16_9 - crop_w) // 2
+        top = (H_16_9 - crop_h) // 2
+    elif mode == 1:
+        # Smooth left -> right dolly pan at 1.12x zoom
+        zoom = 1.12
+        crop_w, crop_h = int(W_16_9 / zoom), int(H_16_9 / zoom)
+        max_x = max(0, W_16_9 - crop_w)
+        left = int(round(max_x * p))
+        top = (H_16_9 - crop_h) // 2
+    else:
+        # Smooth zoom-out 1.12 -> 1.00 with subtle right -> left drift
+        zoom = 1.12 - 0.12 * p
+        crop_w, crop_h = int(W_16_9 / zoom), int(H_16_9 / zoom)
+        max_x = max(0, W_16_9 - crop_w)
+        left = int(round(max_x * (1.0 - p)))
+        top = (H_16_9 - crop_h) // 2
+    return img.crop((left, top, left + crop_w, top + crop_h)).resize(
+        (W_16_9, H_16_9), Image.Resampling.BILINEAR
+    )
+
+
 def _build_segment_clip(
     *,
     image_path: Path,
+    extra_cut_paths: Sequence[Path] = (),
     video_path: Optional[Path],
     audio_path: Path,
     subtitles: Sequence[str],
@@ -560,7 +609,7 @@ def _build_segment_clip(
     korean_audio_path: Optional[Path] = None,
     levelup_audio_path: Optional[Path] = None,
 ) -> Tuple[VideoClip, float]:
-    """Compose one 1920x1080 segment (Ken Burns image or Veo clip + rank badge + synced subtitles + optional KR card)."""
+    """Compose one 1920x1080 segment: 1.0x real-speed Veo cut -> dynamic 6-8s multi-angle cuts + synced subtitles."""
     voice_clip = AudioFileClip(str(audio_path))
     voice_dur = float(voice_clip.duration or 0.0)
     kr_clip = AudioFileClip(str(korean_audio_path)) if korean_audio_path and korean_audio_path.is_file() else None
@@ -578,9 +627,12 @@ def _build_segment_clip(
 
     cues = allocate_subtitle_timings(subtitles, voice_dur, voice_audio_path=audio_path)
 
-    # Preload base image (for Ken Burns) or video clip
-    with Image.open(image_path) as im:
-        base_img = ImageOps.fit(im.convert("RGB"), (W_16_9, H_16_9), method=Image.Resampling.LANCZOS)
+    # Preload primary image + any extra cut images (Cut 2 close-up, Cut 3 detail) + Veo clip
+    cut_imgs: List[Image.Image] = []
+    for p in (image_path, *extra_cut_paths):
+        if p and p.is_file():
+            with Image.open(p) as im:
+                cut_imgs.append(ImageOps.fit(im.convert("RGB"), (W_16_9, H_16_9), method=Image.Resampling.LANCZOS))
     bg_vid = VideoFileClip(str(video_path)).without_audio() if video_path and video_path.is_file() else None
     bg_vid_dur = float(bg_vid.duration or 0.0) if bg_vid is not None else 0.0
 
@@ -660,23 +712,44 @@ def _build_segment_clip(
             stroke_width=3,
         )
 
+    # Visual timeline:
+    # - When a 6s Veo clip exists: play Veo at TRUE 1.0x speed for [0, veo_end], then split remaining
+    #   duration across extra cuts (Cut 2 close-up -> Cut 3 detail) with 0.35s smooth crossfades & dolly motion!
+    # - Otherwise: split total_dur evenly across cut_imgs with alternating camera moves.
+    has_veo = bg_vid is not None and bg_vid_dur > 0.5
+    veo_end = min(total_dur, bg_vid_dur) if has_veo else 0.0
+    still_pool = cut_imgs[1:] if (has_veo and len(cut_imgs) > 1) else cut_imgs
+    rem_dur = max(0.0, total_dur - veo_end)
+    still_slice = rem_dur / max(1, len(still_pool)) if still_pool else 1.0
+    xfade = 0.35
+
+    def _get_veo_frame_rgb(vt: float) -> Image.Image:
+        assert bg_vid is not None
+        safe_t = min(max(0.0, bg_vid_dur - (2.0 / FPS_16_9)), max(0.0, vt))
+        raw = bg_vid.get_frame(safe_t)
+        return Image.fromarray(raw.astype(np.uint8)).resize((W_16_9, H_16_9), Image.Resampling.BILINEAR)
+
     def _make_frame(t: float) -> np.ndarray:
-        if bg_vid is not None and bg_vid_dur > 0:
-            vt = min(bg_vid_dur - (2.0 / FPS_16_9), max(0.0, t * (bg_vid_dur / max(0.1, total_dur))))
-            raw_frame = bg_vid.get_frame(vt)
-            frame_img = Image.fromarray(raw_frame.astype(np.uint8)).resize((W_16_9, H_16_9), Image.Resampling.BILINEAR).convert("RGBA")
+        if has_veo and t < veo_end:
+            rgb = _get_veo_frame_rgb(t)
+            # Smooth 0.35s crossfade into the first post-Veo cut right at the end of Veo
+            if rem_dur > 0.5 and still_pool and t > (veo_end - xfade):
+                alpha = min(1.0, max(0.0, (t - (veo_end - xfade)) / xfade))
+                nxt = _render_dynamic_still(still_pool[0], 0.0, 1)
+                rgb = Image.blend(rgb, nxt, alpha)
+            frame_img = rgb.convert("RGBA")
         else:
-            # Smooth Ken Burns 1.00 -> 1.07 zoom
-            progress = min(1.0, max(0.0, t / max(0.1, total_dur)))
-            zoom = 1.0 + 0.07 * progress
-            crop_w = int(W_16_9 / zoom)
-            crop_h = int(H_16_9 / zoom)
-            left = (W_16_9 - crop_w) // 2
-            top = (H_16_9 - crop_h) // 2
-            cropped = base_img.crop((left, top, left + crop_w, top + crop_h)).resize(
-                (W_16_9, H_16_9), Image.Resampling.BILINEAR
-            )
-            frame_img = cropped.convert("RGBA")
+            st_t = max(0.0, t - veo_end)
+            idx = min(len(still_pool) - 1, int(st_t / max(0.1, still_slice)))
+            local_t = st_t - idx * still_slice
+            local_p = min(1.0, max(0.0, local_t / max(0.1, still_slice)))
+            rgb = _render_dynamic_still(still_pool[idx], local_p, idx + 1)
+            # Smooth 0.35s crossfade between consecutive still cuts
+            if idx + 1 < len(still_pool) and local_t > (still_slice - xfade):
+                alpha = min(1.0, max(0.0, (local_t - (still_slice - xfade)) / xfade))
+                nxt = _render_dynamic_still(still_pool[idx + 1], 0.0, idx + 2)
+                rgb = Image.blend(rgb, nxt, alpha)
+            frame_img = rgb.convert("RGBA")
 
         if t < voice_dur:
             cue_idx = -1
@@ -738,7 +811,7 @@ def run_weekly_pipeline(
     *,
     dry_run: bool = False,
     animate_opening: bool = True,
-    animate_rank1: bool = True,
+    animate_all_ranks: bool = True,
     privacy_status: Optional[str] = None,
 ) -> WeeklyRunSummary:
     """Execute the full Weekly 16:9 Korea Trend TOP 5 pipeline on Vertex AI."""
@@ -792,33 +865,56 @@ def run_weekly_pipeline(
             scene_prompt=script.opening_scene_prompt,
             out_mp4=out_dir / "opening_veo.mp4",
             label="opening",
+            duration_sec=6,
         )
     opening_audio = tts.generate(script.opening_narration_ja, output_path=out_dir / "audio_00_opening.mp3")
 
-    rank_assets: List[Tuple[WeeklyRankItem, Path, Optional[Path], Path, Path]] = []
+    rank_assets: List[Tuple[WeeklyRankItem, Path, List[Path], Optional[Path], Path, Path]] = []
     for item in script.items:
+        # Cut 1 (Establishing + 6s 1.0x Veo live video)
         img_p = _generate_16_9_scene(
             settings,
             prompt=item.scene_prompt,
-            out_path=out_dir / f"scene_rank{item.rank}.png",
+            out_path=out_dir / f"scene_rank{item.rank}_cut1.png",
             ref_bytes=ref_bytes,
         )
+        # Cut 2 (Close-up / side-angle) & Cut 3 (Hero detail/reaction) so screen cuts dynamically every 6-7s
+        cut2_prompt = (item.cut2_closeup_prompt or "").strip() or (
+            f"Close-up side-angle documentary shot of the marshmallow actively enjoying/examining {item.headline_ja} in modern South Korea: {item.scene_prompt}"
+        )
+        cut3_prompt = (item.cut3_detail_prompt or "").strip() or (
+            f"Vibrant detail shot highlighting the hero Korean item/atmosphere of {item.headline_ja} with the marshmallow reacting calmly beside it: {item.scene_prompt}"
+        )
+        cut2_p = _generate_16_9_scene(
+            settings,
+            prompt=cut2_prompt,
+            out_path=out_dir / f"scene_rank{item.rank}_cut2.png",
+            ref_bytes=ref_bytes,
+        )
+        cut3_p = _generate_16_9_scene(
+            settings,
+            prompt=cut3_prompt,
+            out_path=out_dir / f"scene_rank{item.rank}_cut3.png",
+            ref_bytes=ref_bytes,
+        )
+
         vid_p: Optional[Path] = None
-        if animate_rank1 and item.rank == 1:
+        if animate_all_ranks:
             vid_p = _animate_scene_veo_16_9(
                 settings,
                 keyframe_path=img_p,
                 ref_bytes=ref_bytes,
                 scene_prompt=item.scene_prompt,
-                out_mp4=out_dir / "rank1_veo.mp4",
-                label="rank1",
+                out_mp4=out_dir / f"rank{item.rank}_veo.mp4",
+                label=f"rank{item.rank}",
+                duration_sec=6,
             )
         vo_p = tts.generate(item.narration_ja, output_path=out_dir / f"audio_rank{item.rank}.mp3").path
         kr_p = tts.generate_korean_lesson(
             item.korean_expression.hangul,
             output_path=out_dir / f"audio_rank{item.rank}_kr.mp3",
         ).path
-        rank_assets.append((item, img_p, vid_p, vo_p, kr_p))
+        rank_assets.append((item, img_p, [cut2_p, cut3_p], vid_p, vo_p, kr_p))
 
     closing_img = _generate_16_9_scene(
         settings,
@@ -835,7 +931,7 @@ def run_weekly_pipeline(
     kr_font = resolve_korean_font(settings.project_root, jp_font)
 
     # Use Rank #1 scene (or opening) for thumbnail
-    rank1_img = next((img_p for it, img_p, _, _, _ in rank_assets if it.rank == 1), opening_img)
+    rank1_img = next((img_p for it, img_p, _, _, _, _ in rank_assets if it.rank == 1), opening_img)
     thumb_path = render_weekly_thumbnail(
         hero_image_path=rank1_img,
         line1=script.thumbnail_line1_ja,
@@ -863,9 +959,10 @@ def run_weekly_pipeline(
     clips.append(c_open)
     cursor += d_open
 
-    for item, img_p, vid_p, vo_p, kr_p in rank_assets:
+    for item, img_p, extra_cuts, vid_p, vo_p, kr_p in rank_assets:
         c_rank, d_rank = _build_segment_clip(
             image_path=img_p,
+            extra_cut_paths=extra_cuts,
             video_path=vid_p,
             audio_path=vo_p,
             subtitles=item.subtitles,
@@ -992,8 +1089,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     parser = argparse.ArgumentParser(description="Generate weekly 16:9 Korea Trend TOP 5 YouTube video on Vertex AI.")
     parser.add_argument("--dry-run", action="store_true", help="Generate video & thumbnail without uploading to YouTube.")
-    parser.add_argument("--no-veo-opening", action="store_true", help="Skip 8s Veo opening animation (use Ken Burns only).")
-    parser.add_argument("--no-veo-rank1", action="store_true", help="Skip 8s Veo Rank #1 animation (use Ken Burns only).")
+    parser.add_argument("--no-veo-opening", action="store_true", help="Skip 6s Veo opening animation.")
+    parser.add_argument("--no-veo-ranks", action="store_true", help="Skip 6s Veo animation on TOP 5 ranks.")
     parser.add_argument("--privacy", choices=["private", "unlisted", "public", "scheduled"], default=None)
     args = parser.parse_args(argv)
 
@@ -1002,7 +1099,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         settings,
         dry_run=args.dry_run,
         animate_opening=not args.no_veo_opening,
-        animate_rank1=not args.no_veo_rank1,
+        animate_all_ranks=not args.no_veo_ranks,
         privacy_status=args.privacy,
     )
     print("\n" + "=" * 72)
