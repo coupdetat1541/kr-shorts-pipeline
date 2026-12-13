@@ -131,7 +131,7 @@ class WeeklyRoundupScript(BaseModel):
     opening_subtitles: List[str] = Field(..., min_length=2, max_length=6)
     opening_scene_prompt: str = Field(..., min_length=40, max_length=700)
     items: List[WeeklyRankItem] = Field(..., min_length=5, max_length=5)
-    closing_narration_ja: str = Field(..., min_length=40, max_length=150)
+    closing_narration_ja: str = Field(..., min_length=35, max_length=110)
     closing_subtitles: List[str] = Field(..., min_length=2, max_length=6)
     closing_scene_prompt: str = Field(..., min_length=40, max_length=700)
     tags: List[str] = Field(..., min_length=5, max_length=15)
@@ -201,28 +201,56 @@ def _detect_primary_theme(text: str) -> Optional[str]:
     return None
 
 
+def _extract_title_tokens(title: str) -> set[str]:
+    return set(re.findall(r"[가-힣A-Za-z0-9]{2,}", title.lower()))
+
+
+def _is_fuzzy_duplicate_title(title: str, past_token_sets: Sequence[set[str]], threshold: float = 0.35) -> bool:
+    tokens = _extract_title_tokens(title)
+    if not tokens:
+        return False
+    for prev in past_token_sets:
+        if not prev:
+            continue
+        overlap = len(tokens & prev) / max(1, min(len(tokens), len(prev)))
+        if overlap >= threshold:
+            return True
+    return False
+
+
+def _load_recent_history_tokens(history_path: Path, *, max_records: int = 30) -> List[set[str]]:
+    if not history_path.is_file():
+        return []
+    try:
+        data = json.loads(history_path.read_text(encoding="utf-8"))
+        records = data.get("records", []) if isinstance(data, dict) else []
+        recent = records[-max_records:]
+        return [_extract_title_tokens(str(r.get("title", ""))) for r in recent if r.get("title")]
+    except Exception:
+        return []
+
+
 def select_five_diverse_topics(
     candidates: Sequence[NewsItem],
     *,
     count: int = 5,
+    excluded_title_tokens: Sequence[set[str]] = (),
 ) -> List[NewsItem]:
-    """Pick `count` high-scoring candidates while preventing both similar headlines and duplicate themes."""
+    """Pick `count` high-scoring candidates while preventing similar headlines, duplicate themes, and cross-outlet repeats."""
     selected: List[NewsItem] = []
     seen_tokens: List[set[str]] = []
     seen_themes: set[str] = set()
 
     for item in candidates:
-        tokens = set(re.findall(r"[가-힣A-Za-z0-9]{2,}", item.title.lower()))
-        if any(
-            tokens and prev and (len(tokens & prev) / max(1, min(len(tokens), len(prev))) >= 0.35)
-            for prev in seen_tokens
-        ):
+        if _is_fuzzy_duplicate_title(item.title, excluded_title_tokens, threshold=0.35):
+            continue
+        if _is_fuzzy_duplicate_title(item.title, seen_tokens, threshold=0.35):
             continue
         theme = _detect_primary_theme(item.title)
         if theme is not None and theme in seen_themes:
             continue
         selected.append(item)
-        seen_tokens.append(tokens)
+        seen_tokens.append(_extract_title_tokens(item.title))
         if theme is not None:
             seen_themes.add(theme)
         if len(selected) >= count:
@@ -233,14 +261,12 @@ def select_five_diverse_topics(
         for item in candidates:
             if item in selected:
                 continue
-            tokens = set(re.findall(r"[가-힣A-Za-z0-9]{2,}", item.title.lower()))
-            if any(
-                tokens and prev and (len(tokens & prev) / max(1, min(len(tokens), len(prev))) >= 0.50)
-                for prev in seen_tokens
-            ):
+            if _is_fuzzy_duplicate_title(item.title, excluded_title_tokens, threshold=0.45):
+                continue
+            if _is_fuzzy_duplicate_title(item.title, seen_tokens, threshold=0.50):
                 continue
             selected.append(item)
-            seen_tokens.append(tokens)
+            seen_tokens.append(_extract_title_tokens(item.title))
             if len(selected) >= count:
                 break
     return selected
@@ -611,6 +637,7 @@ def _build_segment_clip(
     korean_expression: Optional[KoreanExpression] = None,
     korean_audio_path: Optional[Path] = None,
     levelup_audio_path: Optional[Path] = None,
+    force_video_only: bool = False,
 ) -> Tuple[VideoClip, float]:
     """Compose one 1920x1080 segment: back-to-back 0.85x-1.0x Veo clips (~80% live motion) + closing detail cut."""
     voice_clip = AudioFileClip(str(audio_path))
@@ -734,7 +761,7 @@ def _build_segment_clip(
     #   covering ~80% of the segment (e.g., 10s Veo -> up to 11.8s smooth cinema motion across voice narration),
     # - Then smoothly crossfade (0.35s) into the crisp closing detail still during the Korean phrase card!
     has_veo = len(bg_vids) > 0 and raw_veo_total > 0.5
-    max_natural_veo = raw_veo_total / 0.85  # cap stretch at gentle 0.85x so motion stays lively & natural
+    max_natural_veo = total_dur if force_video_only else (raw_veo_total / 0.85)
     veo_end = min(total_dur, max_natural_veo) if has_veo else 0.0
     veo_speed = (raw_veo_total / veo_end) if veo_end > 0.1 else 1.0
     still_pool = cut_imgs[-1:] if (has_veo and len(cut_imgs) > 1) else cut_imgs
@@ -861,7 +888,8 @@ def run_weekly_pipeline(
     candidates = collector.collect_candidates()
     if len(candidates) < 5:
         raise RuntimeError(f"주간 TOP 5를 만들 RSS 후보가 부족합니다 ({len(candidates)}건).")
-    top5 = select_five_diverse_topics(candidates, count=5)
+    past_tokens = _load_recent_history_tokens(weekly_history_path, max_records=30)
+    top5 = select_five_diverse_topics(candidates, count=5, excluded_title_tokens=past_tokens)
     for i, item in enumerate(top5, start=1):
         logger.info("  Topic %d (score=%.1f): %s [%s]", i, item.score, item.title, item.source)
 
@@ -974,7 +1002,7 @@ def run_weekly_pipeline(
             scene_prompt=script.closing_scene_prompt,
             out_mp4=out_dir / "closing_veo.mp4",
             label="closing",
-            duration_sec=4,
+            duration_sec=8,
         )
     closing_audio = tts.generate(script.closing_narration_ja, output_path=out_dir / "audio_99_closing.mp3")
 
@@ -1040,6 +1068,7 @@ def run_weekly_pipeline(
         jp_font_path=jp_font,
         kr_font_path=kr_font,
         levelup_audio_path=settings.assets.levelup_audio,
+        force_video_only=True,
     )
     chapters.append((_fmt_timestamp(cursor), "エンディング"))
     clips.append(c_close)
