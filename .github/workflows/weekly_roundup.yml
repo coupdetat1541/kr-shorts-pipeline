@@ -53,6 +53,7 @@ jobs:
 
       - name: Install CJK fonts (Japanese & Korean Hangul) and ffmpeg
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk ffmpeg
 
