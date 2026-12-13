@@ -922,7 +922,7 @@ def run_weekly_pipeline(
             scene_prompt=script.opening_scene_prompt,
             out_mp4=out_dir / "opening_veo.mp4",
             label="opening",
-            duration_sec=6,
+            duration_sec=8,
         )
     opening_audio = tts.generate(script.opening_narration_ja, output_path=out_dir / "audio_00_opening.mp3")
 
@@ -1035,6 +1035,7 @@ def run_weekly_pipeline(
         headline_ja="今週の韓国トレンド観察",
         jp_font_path=jp_font,
         kr_font_path=kr_font,
+        force_video_only=True,
     )
     chapters.append((_fmt_timestamp(cursor), "オープニング"))
     clips.append(c_open)
