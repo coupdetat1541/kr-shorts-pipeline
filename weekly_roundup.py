@@ -81,9 +81,11 @@ STRICT RULES:
    - NEVER mention Japan, Japanese people, or compare Korea to Japan (NO 日本, 日韓, 我が国, 国内では, etc.).
    - Write purely from an objective, curious, witty Korean-culture observer perspective in crisp Japanese
      documentary narration ("観察記録" style: です/ます or である consistent tone — use crisp documentary 「〜である／〜だ」 tone).
-2. RANKING ORDER:
+2. RANKING ORDER & TIGHT DOCUMENTARY PACING (TARGET ~2.5 MIN TOTAL, ~80% LIVE VIDEO):
    - Present exactly 5 items ordered from rank 5 down to rank 1 (5, 4, 3, 2, 1), building excitement toward #1.
    - Each item covers ONE concrete, vivid Korean topic from the provided 5 articles (no merging unrelated topics).
+   - Keep each item's `narration_ja` crisp and punchy (~95–130 Japanese characters, ~13–15 seconds spoken) so our
+     10 seconds of back-to-back live Veo video covers ~80% of every rank cleanly without dragging!
    - Each item includes 1 practical, real Korean word/phrase (`korean_expression`) directly tied to that trend.
 3. CHARACTER VISUAL PROMPTS (16:9 widescreen — 3 DYNAMIC CUTS PER RANK):
    - Every scene prompt describes a real modern South Korean 16:9 cinematic documentary scene featuring our
@@ -105,19 +107,19 @@ STRICT RULES:
 class WeeklyRankItem(BaseModel):
     rank: int = Field(..., ge=1, le=5)
     headline_ja: str = Field(..., min_length=4, max_length=32)
-    narration_ja: str = Field(..., min_length=110, max_length=320)
-    subtitles: List[str] = Field(..., min_length=4, max_length=12)
+    narration_ja: str = Field(..., min_length=75, max_length=165)
+    subtitles: List[str] = Field(..., min_length=3, max_length=8)
     korean_expression: KoreanExpression
     scene_prompt: str = Field(..., min_length=40, max_length=700)
     cut2_closeup_prompt: str = Field(
         default="",
         max_length=700,
-        description="Dynamic closer/side-angle 16:9 shot continuing this rank's story (6-8s cut 2).",
+        description="Dynamic closer/side-angle 16:9 shot animated as a 4s Veo clip (Cut 2).",
     )
     cut3_detail_prompt: str = Field(
         default="",
         max_length=700,
-        description="Vibrant detail/reaction 16:9 shot completing this rank's story (6-8s cut 3).",
+        description="Crisp detail 16:9 shot shown during the closing Korean phrase card (Cut 3).",
     )
 
 
@@ -598,7 +600,8 @@ def _build_segment_clip(
     *,
     image_path: Path,
     extra_cut_paths: Sequence[Path] = (),
-    video_path: Optional[Path],
+    video_path: Optional[Path] = None,
+    video_paths: Sequence[Path] = (),
     audio_path: Path,
     subtitles: Sequence[str],
     badge_label: str,
@@ -609,7 +612,7 @@ def _build_segment_clip(
     korean_audio_path: Optional[Path] = None,
     levelup_audio_path: Optional[Path] = None,
 ) -> Tuple[VideoClip, float]:
-    """Compose one 1920x1080 segment: 1.0x real-speed Veo cut -> dynamic 6-8s multi-angle cuts + synced subtitles."""
+    """Compose one 1920x1080 segment: back-to-back 0.85x-1.0x Veo clips (~80% live motion) + closing detail cut."""
     voice_clip = AudioFileClip(str(audio_path))
     voice_dur = float(voice_clip.duration or 0.0)
     kr_clip = AudioFileClip(str(korean_audio_path)) if korean_audio_path and korean_audio_path.is_file() else None
@@ -627,14 +630,28 @@ def _build_segment_clip(
 
     cues = allocate_subtitle_timings(subtitles, voice_dur, voice_audio_path=audio_path)
 
-    # Preload primary image + any extra cut images (Cut 2 close-up, Cut 3 detail) + Veo clip
+    # Preload still cuts (used during the final ~20% Korean card / fallback) + all live Veo clips
     cut_imgs: List[Image.Image] = []
     for p in (image_path, *extra_cut_paths):
         if p and p.is_file():
             with Image.open(p) as im:
                 cut_imgs.append(ImageOps.fit(im.convert("RGB"), (W_16_9, H_16_9), method=Image.Resampling.LANCZOS))
-    bg_vid = VideoFileClip(str(video_path)).without_audio() if video_path and video_path.is_file() else None
-    bg_vid_dur = float(bg_vid.duration or 0.0) if bg_vid is not None else 0.0
+
+    all_vid_paths: List[Path] = []
+    if video_path and video_path.is_file():
+        all_vid_paths.append(video_path)
+    for vp in video_paths:
+        if vp and vp.is_file() and vp not in all_vid_paths:
+            all_vid_paths.append(vp)
+    bg_vids: List[Tuple[VideoFileClip, float]] = []
+    for vp in all_vid_paths:
+        vc = VideoFileClip(str(vp)).without_audio()
+        vd = float(vc.duration or 0.0)
+        if vd > 0.4:
+            bg_vids.append((vc, vd))
+        else:
+            vc.close()
+    raw_veo_total = sum(vd for _, vd in bg_vids)
 
     # Fonts
     sub_jp = ImageFont.truetype(str(jp_font_path), 54)
@@ -712,30 +729,43 @@ def _build_segment_clip(
             stroke_width=3,
         )
 
-    # Visual timeline:
-    # - When a 6s Veo clip exists: play Veo at TRUE 1.0x speed for [0, veo_end], then split remaining
-    #   duration across extra cuts (Cut 2 close-up -> Cut 3 detail) with 0.35s smooth crossfades & dolly motion!
-    # - Otherwise: split total_dur evenly across cut_imgs with alternating camera moves.
-    has_veo = bg_vid is not None and bg_vid_dur > 0.5
-    veo_end = min(total_dur, bg_vid_dur) if has_veo else 0.0
-    still_pool = cut_imgs[1:] if (has_veo and len(cut_imgs) > 1) else cut_imgs
+    # Visual timeline (~80% real moving video!):
+    # - Play back-to-back Veo clips at crisp 0.85x-1.0x natural cinema speed (never sluggish slow-mo!)
+    #   covering ~80% of the segment (e.g., 10s Veo -> up to 11.8s smooth cinema motion across voice narration),
+    # - Then smoothly crossfade (0.35s) into the crisp closing detail still during the Korean phrase card!
+    has_veo = len(bg_vids) > 0 and raw_veo_total > 0.5
+    max_natural_veo = raw_veo_total / 0.85  # cap stretch at gentle 0.85x so motion stays lively & natural
+    veo_end = min(total_dur, max_natural_veo) if has_veo else 0.0
+    veo_speed = (raw_veo_total / veo_end) if veo_end > 0.1 else 1.0
+    still_pool = cut_imgs[-1:] if (has_veo and len(cut_imgs) > 1) else cut_imgs
     rem_dur = max(0.0, total_dur - veo_end)
     still_slice = rem_dur / max(1, len(still_pool)) if still_pool else 1.0
     xfade = 0.35
 
-    def _get_veo_frame_rgb(vt: float) -> Image.Image:
-        assert bg_vid is not None
-        safe_t = min(max(0.0, bg_vid_dur - (2.0 / FPS_16_9)), max(0.0, vt))
-        raw = bg_vid.get_frame(safe_t)
-        return Image.fromarray(raw.astype(np.uint8)).resize((W_16_9, H_16_9), Image.Resampling.BILINEAR)
+    def _get_veo_frame_rgb(timeline_t: float) -> Image.Image:
+        src_t = max(0.0, timeline_t * veo_speed)
+        accum = 0.0
+        for idx, (vc, vd) in enumerate(bg_vids):
+            if src_t < accum + vd or idx == len(bg_vids) - 1:
+                local_t = min(max(0.0, vd - (2.0 / FPS_16_9)), max(0.0, src_t - accum))
+                raw = vc.get_frame(local_t)
+                rgb = Image.fromarray(raw.astype(np.uint8)).resize((W_16_9, H_16_9), Image.Resampling.BILINEAR)
+                # Smooth 0.30s crossfade between consecutive Veo clips
+                if idx + 1 < len(bg_vids) and local_t > (vd - 0.30):
+                    alpha = min(1.0, max(0.0, (local_t - (vd - 0.30)) / 0.30))
+                    nxt_raw = bg_vids[idx + 1][0].get_frame(0.0)
+                    nxt_rgb = Image.fromarray(nxt_raw.astype(np.uint8)).resize((W_16_9, H_16_9), Image.Resampling.BILINEAR)
+                    rgb = Image.blend(rgb, nxt_rgb, alpha)
+                return rgb
+            accum += vd
+        return cut_imgs[0]
 
     def _make_frame(t: float) -> np.ndarray:
         if has_veo and t < veo_end:
             rgb = _get_veo_frame_rgb(t)
-            # Smooth 0.35s crossfade into the first post-Veo cut right at the end of Veo
-            if rem_dur > 0.5 and still_pool and t > (veo_end - xfade):
+            if rem_dur > 0.4 and still_pool and t > (veo_end - xfade):
                 alpha = min(1.0, max(0.0, (t - (veo_end - xfade)) / xfade))
-                nxt = _render_dynamic_still(still_pool[0], 0.0, 1)
+                nxt = _render_dynamic_still(still_pool[0], 0.0, 2)
                 rgb = Image.blend(rgb, nxt, alpha)
             frame_img = rgb.convert("RGBA")
         else:
@@ -743,11 +773,10 @@ def _build_segment_clip(
             idx = min(len(still_pool) - 1, int(st_t / max(0.1, still_slice)))
             local_t = st_t - idx * still_slice
             local_p = min(1.0, max(0.0, local_t / max(0.1, still_slice)))
-            rgb = _render_dynamic_still(still_pool[idx], local_p, idx + 1)
-            # Smooth 0.35s crossfade between consecutive still cuts
+            rgb = _render_dynamic_still(still_pool[idx], local_p, idx + 2)
             if idx + 1 < len(still_pool) and local_t > (still_slice - xfade):
                 alpha = min(1.0, max(0.0, (local_t - (still_slice - xfade)) / xfade))
-                nxt = _render_dynamic_still(still_pool[idx + 1], 0.0, idx + 2)
+                nxt = _render_dynamic_still(still_pool[idx + 1], 0.0, idx + 3)
                 rgb = Image.blend(rgb, nxt, alpha)
             frame_img = rgb.convert("RGBA")
 
@@ -869,16 +898,16 @@ def run_weekly_pipeline(
         )
     opening_audio = tts.generate(script.opening_narration_ja, output_path=out_dir / "audio_00_opening.mp3")
 
-    rank_assets: List[Tuple[WeeklyRankItem, Path, List[Path], Optional[Path], Path, Path]] = []
+    rank_assets: List[Tuple[WeeklyRankItem, Path, List[Path], List[Path], Path, Path]] = []
     for item in script.items:
-        # Cut 1 (Establishing + 6s 1.0x Veo live video)
+        # Cut 1 (Establishing -> 6s Veo live video)
         img_p = _generate_16_9_scene(
             settings,
             prompt=item.scene_prompt,
             out_path=out_dir / f"scene_rank{item.rank}_cut1.png",
             ref_bytes=ref_bytes,
         )
-        # Cut 2 (Close-up / side-angle) & Cut 3 (Hero detail/reaction) so screen cuts dynamically every 6-7s
+        # Cut 2 (Close-up / side-angle -> 4s Veo live video! Total 10s live video = ~80% of rank!)
         cut2_prompt = (item.cut2_closeup_prompt or "").strip() or (
             f"Close-up side-angle documentary shot of the marshmallow actively enjoying/examining {item.headline_ja} in modern South Korea: {item.scene_prompt}"
         )
@@ -898,23 +927,36 @@ def run_weekly_pipeline(
             ref_bytes=ref_bytes,
         )
 
-        vid_p: Optional[Path] = None
+        rank_vids: List[Path] = []
         if animate_all_ranks:
-            vid_p = _animate_scene_veo_16_9(
+            v1 = _animate_scene_veo_16_9(
                 settings,
                 keyframe_path=img_p,
                 ref_bytes=ref_bytes,
                 scene_prompt=item.scene_prompt,
-                out_mp4=out_dir / f"rank{item.rank}_veo.mp4",
-                label=f"rank{item.rank}",
+                out_mp4=out_dir / f"rank{item.rank}_veo1.mp4",
+                label=f"rank{item.rank}-cut1",
                 duration_sec=6,
             )
+            if v1 is not None:
+                rank_vids.append(v1)
+            v2 = _animate_scene_veo_16_9(
+                settings,
+                keyframe_path=cut2_p,
+                ref_bytes=ref_bytes,
+                scene_prompt=cut2_prompt,
+                out_mp4=out_dir / f"rank{item.rank}_veo2.mp4",
+                label=f"rank{item.rank}-cut2",
+                duration_sec=4,
+            )
+            if v2 is not None:
+                rank_vids.append(v2)
         vo_p = tts.generate(item.narration_ja, output_path=out_dir / f"audio_rank{item.rank}.mp3").path
         kr_p = tts.generate_korean_lesson(
             item.korean_expression.hangul,
             output_path=out_dir / f"audio_rank{item.rank}_kr.mp3",
         ).path
-        rank_assets.append((item, img_p, [cut2_p, cut3_p], vid_p, vo_p, kr_p))
+        rank_assets.append((item, img_p, [cut2_p, cut3_p], rank_vids, vo_p, kr_p))
 
     closing_img = _generate_16_9_scene(
         settings,
@@ -923,6 +965,17 @@ def run_weekly_pipeline(
         ref_bytes=ref_bytes,
         is_closing=True,
     )
+    closing_vid: Optional[Path] = None
+    if animate_opening:
+        closing_vid = _animate_scene_veo_16_9(
+            settings,
+            keyframe_path=closing_img,
+            ref_bytes=ref_bytes,
+            scene_prompt=script.closing_scene_prompt,
+            out_mp4=out_dir / "closing_veo.mp4",
+            label="closing",
+            duration_sec=4,
+        )
     closing_audio = tts.generate(script.closing_narration_ja, output_path=out_dir / "audio_99_closing.mp3")
 
     # 4. Compose 1920x1080 Full HD MP4 + 1280x720 Thumbnail
@@ -959,11 +1012,11 @@ def run_weekly_pipeline(
     clips.append(c_open)
     cursor += d_open
 
-    for item, img_p, extra_cuts, vid_p, vo_p, kr_p in rank_assets:
+    for item, img_p, extra_cuts, rank_vids, vo_p, kr_p in rank_assets:
         c_rank, d_rank = _build_segment_clip(
             image_path=img_p,
             extra_cut_paths=extra_cuts,
-            video_path=vid_p,
+            video_paths=rank_vids,
             audio_path=vo_p,
             subtitles=item.subtitles,
             badge_label=f"RANK #{item.rank}",
@@ -979,7 +1032,7 @@ def run_weekly_pipeline(
 
     c_close, d_close = _build_segment_clip(
         image_path=closing_img,
-        video_path=None,
+        video_path=closing_vid,
         audio_path=closing_audio.path,
         subtitles=script.closing_subtitles,
         badge_label="SUMMARY",
