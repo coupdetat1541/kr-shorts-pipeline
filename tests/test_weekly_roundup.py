@@ -36,9 +36,9 @@ def _mk_item(idx: int, title: str, score: float) -> NewsItem:
 
 def test_select_five_diverse_topics_deduplicates_near_identical_headlines() -> None:
     candidates = [
-        _mk_item(1, "성수동 올리브영 팝업스토어 대박 행진", 15.0),
-        _mk_item(2, "성수동 올리브영 팝업스토어 대박 인기", 14.5),  # near duplicate of #1
-        _mk_item(3, "한국 편의점 두바이 초콜릿 신상 품절", 14.0),
+        _mk_item(1, "외국인 라면쇼핑 1위 신라면·불닭 아니었다…한국인도 생소한 이 라면", 15.5),
+        _mk_item(2, "서울역 마트 라면매출 4개월째 1위…외국인 홀렸다", 15.4),  # same ramen theme -> skip!
+        _mk_item(3, "성수동 올리브영 팝업스토어 대박 행진", 15.0),
         _mk_item(4, "대전 성심당 빵지순례 겨울 딸기시루", 13.5),
         _mk_item(5, "다이소 5000원 뷰티 꿀템 품절 대란", 13.0),
         _mk_item(6, "카카오맵 실시간 버스 초정밀 위치 서비스", 12.5),
@@ -46,8 +46,8 @@ def test_select_five_diverse_topics_deduplicates_near_identical_headlines() -> N
     picked = select_five_diverse_topics(candidates, count=5)
     assert len(picked) == 5
     titles = [p.title for p in picked]
-    assert "성수동 올리브영 팝업스토어 대박 행진" in titles
-    assert "성수동 올리브영 팝업스토어 대박 인기" not in titles
+    assert "외국인 라면쇼핑 1위 신라면·불닭 아니었다…한국인도 생소한 이 라면" in titles
+    assert "서울역 마트 라면매출 4개월째 1위…외국인 홀렸다" not in titles
     assert "카카오맵 실시간 버스 초정밀 위치 서비스" in titles
 
 

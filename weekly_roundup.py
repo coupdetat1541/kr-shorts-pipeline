@@ -162,29 +162,69 @@ def check_weekly_japan_violations(script: WeeklyRoundupScript) -> List[str]:
     return hits
 
 
+_THEME_BUCKETS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("ramen", ("라면", "불닭", "신라면", "짜파게티", "컵라면")),
+    ("daiso", ("다이소",)),
+    ("oliveyoung_beauty", ("올리브영", "k-뷰티", "화장품", "스킨케어", "뷰티")),
+    ("convenience_store", ("편의점", "gs25", "세븐일레븐", "이마트24")),
+    ("cafe_bakery", ("카페", "커피", "디저트", "베이커리", "빵지순례", "성심당", "케이크", "카공")),
+    ("mart_snack", ("과자", "마트", "장바구니", "기념품")),
+    ("delivery", ("새벽배송", "배달", "쿠팡")),
+    ("seongsu_popup", ("성수동", "성수", "팝업스토어", "팝업")),
+    ("transit", ("지하철", "버스", "카카오맵", "교통", "기후동행")),
+    ("dining_food", ("혼밥", "치킨", "삼겹살", "김장", "김치", "반찬", "식당", "국밥", "떡볶이")),
+    ("photo_culture", ("인생네컷", "사진관", "네컷", "키오스크", "무인매장")),
+)
+
+
+def _detect_primary_theme(text: str) -> Optional[str]:
+    lowered = text.lower()
+    for bucket_name, cues in _THEME_BUCKETS:
+        if any(cue in lowered for cue in cues):
+            return bucket_name
+    return None
+
+
 def select_five_diverse_topics(
     candidates: Sequence[NewsItem],
     *,
     count: int = 5,
 ) -> List[NewsItem]:
-    """Pick `count` high-scoring candidates while avoiding near-duplicate headlines."""
+    """Pick `count` high-scoring candidates while preventing both similar headlines and duplicate themes."""
     selected: List[NewsItem] = []
     seen_tokens: List[set[str]] = []
+    seen_themes: set[str] = set()
+
     for item in candidates:
         tokens = set(re.findall(r"[가-힣A-Za-z0-9]{2,}", item.title.lower()))
         if any(
-            tokens and prev and (len(tokens & prev) / max(1, min(len(tokens), len(prev))) >= 0.55)
+            tokens and prev and (len(tokens & prev) / max(1, min(len(tokens), len(prev))) >= 0.35)
             for prev in seen_tokens
         ):
             continue
+        theme = _detect_primary_theme(item.title)
+        if theme is not None and theme in seen_themes:
+            continue
         selected.append(item)
         seen_tokens.append(tokens)
+        if theme is not None:
+            seen_themes.add(theme)
         if len(selected) >= count:
             break
+
+    # Fallback pass if strict theme uniqueness yields fewer than `count`
     if len(selected) < count:
         for item in candidates:
-            if item not in selected:
-                selected.append(item)
+            if item in selected:
+                continue
+            tokens = set(re.findall(r"[가-힣A-Za-z0-9]{2,}", item.title.lower()))
+            if any(
+                tokens and prev and (len(tokens & prev) / max(1, min(len(tokens), len(prev))) >= 0.50)
+                for prev in seen_tokens
+            ):
+                continue
+            selected.append(item)
+            seen_tokens.append(tokens)
             if len(selected) >= count:
                 break
     return selected
