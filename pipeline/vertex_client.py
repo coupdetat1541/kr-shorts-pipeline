@@ -80,7 +80,8 @@ def _parse_vertex_credentials_json(raw_json: str) -> dict[str, Any]:
     text = (raw_json or "").strip().lstrip("\ufeff").strip()
     if not text.startswith("{"):
         try:
-            decoded = base64.b64decode(text, validate=True).decode("utf-8").strip()
+            compact = "".join(text.split())  # tolerate line-wrapped base64
+            decoded = base64.b64decode(compact, validate=True).decode("utf-8").strip()
             if decoded.startswith("{"):
                 text = decoded
         except (binascii.Error, UnicodeDecodeError, ValueError):
@@ -90,6 +91,7 @@ def _parse_vertex_credentials_json(raw_json: str) -> dict[str, Any]:
     except json.JSONDecodeError as exc:
         raise ValueError(
             f"GOOGLE_APPLICATION_CREDENTIALS_JSON 시크릿이 올바른 JSON이 아닙니다 ({exc}). "
+            f"[진단: 길이={len(text)}자, 줄수={text.count(chr(10)) + 1}, 시작 3글자={text[:3]!r}] "
             "카드 결제 방지를 위해 중단합니다. vertex_key.json 전체 내용을 다시 붙여넣어 주세요."
         ) from exc
     if not isinstance(info, dict):

@@ -22,6 +22,10 @@ on:
         description: "Animate 8s 16:9 opening via Vertex Veo 3.1 Fast"
         type: boolean
         default: true
+      animate_rank1:
+        description: "Animate 8s 16:9 Rank #1 via Vertex Veo 3.1 Fast (Option B)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -70,6 +74,7 @@ jobs:
           GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || 'Alnilam' }}
           GEMINI_KR_TTS_VOICES: ${{ vars.GEMINI_KR_TTS_VOICES || 'Alnilam,Erinome' }}
         run: |
+          set -o pipefail
           ARGS=""
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS="$ARGS --dry-run"
@@ -77,7 +82,18 @@ jobs:
           if [ "${{ inputs.animate_opening }}" = "false" ]; then
             ARGS="$ARGS --no-veo-opening"
           fi
-          python weekly_roundup.py $ARGS
+          if [ "${{ inputs.animate_rank1 }}" = "false" ]; then
+            ARGS="$ARGS --no-veo-rank1"
+          fi
+          python weekly_roundup.py $ARGS 2>&1 | tee weekly_pipeline.log
+
+      - name: Surface weekly pipeline error as annotation
+        if: failure()
+        run: |
+          if [ -f weekly_pipeline.log ]; then
+            TAIL="$(tail -n 18 weekly_pipeline.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::error title=Weekly pipeline failure::${TAIL}"
+          fi
 
       - name: Commit updated weekly history to prevent duplicates
         if: success() && inputs.dry_run != true

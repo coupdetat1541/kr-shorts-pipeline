@@ -223,16 +223,29 @@ def generate_weekly_script(
                 + "\n- ".join(last_violations)
             )
         logger.info("Generating weekly TOP 5 script (attempt %d/3, model=%s)...", attempt, settings.gemini_script_model)
-        resp = client.models.generate_content(
-            model=settings.gemini_script_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=WEEKLY_SYSTEM_INSTRUCTION,
-                temperature=0.4 if attempt == 1 else 0.2,
-                response_mime_type="application/json",
-                response_schema=WeeklyRoundupScript,
-            ),
-        )
+        models_to_try = [settings.gemini_script_model]
+        if settings.gemini_script_model != "gemini-3.8-flash":
+            models_to_try.append("gemini-3.8-flash")
+        resp = None
+        last_exc: Optional[Exception] = None
+        for m_name in models_to_try:
+            try:
+                resp = client.models.generate_content(
+                    model=m_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=WEEKLY_SYSTEM_INSTRUCTION,
+                        temperature=0.4 if attempt == 1 else 0.2,
+                        response_mime_type="application/json",
+                        response_schema=WeeklyRoundupScript,
+                    ),
+                )
+                break
+            except Exception as exc:
+                last_exc = exc
+                logger.warning("Weekly script call failed on %s (%s); trying fallback...", m_name, exc)
+        if resp is None:
+            raise RuntimeError(f"Weekly script generation failed: {last_exc}") from last_exc
         raw = (getattr(resp, "text", None) or "").strip()
         script = WeeklyRoundupScript.model_validate_json(raw)
         # Ensure items are strictly ordered 5 -> 4 -> 3 -> 2 -> 1
@@ -299,55 +312,110 @@ def _generate_16_9_scene(
     return out_path
 
 
-def _animate_opening_veo_16_9(
+def _animate_scene_veo_16_9(
     settings: Settings,
     *,
     keyframe_path: Path,
+    ref_bytes: bytes,
     scene_prompt: str,
     out_mp4: Path,
+    label: str = "opening",
 ) -> Optional[Path]:
-    """Optionally animate the 16:9 opening scene with Vertex Veo 3.1 Fast (8s, 720p, no audio)."""
+    """Animate a 16:9 scene with Vertex Veo 3.1 Fast (8s, 720p, no audio) + First/Last Frame eye lock."""
     try:
+        start_bytes = keyframe_path.read_bytes()
+        img_client = create_genai_client(settings, location=settings.vertex_location)
         vid_client = create_genai_client(settings, location=settings.vertex_regional_location)
-        logger.info("Animating 16:9 opening via %s (8s 720p, generate_audio=False)...", settings.vertex_video_model)
+
+        # 1) Generate matching 16:9 End Frame anchored to BOTH marshmallow_ref & start frame (prevents eye drift!)
+        end_bytes: Optional[bytes] = None
+        try:
+            end_resp = img_client.models.generate_content(
+                model=settings.gemini_image_model,
+                contents=[
+                    types.Part.from_bytes(data=ref_bytes, mime_type="image/png"),
+                    types.Part.from_bytes(data=start_bytes, mime_type="image/png"),
+                    (
+                        f"Reference Image 1 is the EXACT character sheet; Reference Image 2 is the starting frame. "
+                        f"{_STRICT_MARSHMALLOW_LOCK}\n\n"
+                        "END FRAME OF THIS 8-SECOND 16:9 SHOT: Keep the EXACT same Korean location, lighting, "
+                        "camera angle, and active posture as Reference Image 2, just 6 seconds later in the same "
+                        "continuous motion (slightly advanced hand/prop movement). Preserve the EXACT sculpted 3D "
+                        "HALF-LIDDED SLEEPY DEADPAN EYES and tiny flat horizontal mouth from Reference Image 1—zero "
+                        "eyebrows, zero flat black dot eyes, zero open smile. Widescreen 16:9 photo, no text."
+                    ),
+                ],
+                config=types.GenerateContentConfig(
+                    response_modalities=["IMAGE"],
+                    image_config=types.ImageConfig(aspect_ratio="16:9"),
+                ),
+            )
+            for cand in getattr(end_resp, "candidates", None) or []:
+                for part in getattr(cand.content, "parts", None) or []:
+                    inline = getattr(part, "inline_data", None)
+                    if inline and getattr(inline, "data", None):
+                        end_bytes = inline.data
+                        break
+                if end_bytes:
+                    break
+            if end_bytes:
+                keyframe_path.with_name(f"{keyframe_path.stem}_end.png").write_bytes(end_bytes)
+        except Exception as exc:
+            logger.warning("16:9 %s end-frame skipped (%s).", label, exc)
+
+        logger.info(
+            "Animating 16:9 %s via %s (8s 720p, generate_audio=False, last_frame=%s)...",
+            label,
+            settings.vertex_video_model,
+            "yes" if end_bytes else "no",
+        )
         t0 = time.monotonic()
+        veo_cfg: dict[str, Any] = {
+            "aspect_ratio": "16:9",
+            "resolution": "720p",
+            "duration_seconds": 8,
+            "number_of_videos": 1,
+            "generate_audio": False,
+            "negative_prompt": (
+                "thumbs up, thumbs-up gesture, turning to camera, flat 2D black dot eyes, round cartoon eyes, "
+                "anime eyes, floating eyebrows, eyebrows, wide open smiling mouth, open red mouth, teeth, nose, "
+                "ears, changing face, morphing eyes, losing 3D white eyelids, text, subtitles, watermark"
+            ),
+        }
+        if end_bytes:
+            veo_cfg["last_frame"] = types.Image(image_bytes=end_bytes, mime_type="image/png")
+
         op = vid_client.models.generate_videos(
             model=settings.vertex_video_model,
             source=types.GenerateVideosSource(
                 prompt=(
-                    f"Smooth cinematic 16:9 widescreen 35mm documentary motion continuing directly from the "
-                    f"starting frame: {scene_prompt}. Keep the exact matte-white rounded-square marshmallow "
-                    f"character with half-lidded deadpan eyes and thin black limbs 100% intact. Gentle camera glide, "
-                    f"no dialogue, no text, no subtitles, no watermark."
+                    f"Smooth cinematic 16:9 widescreen 35mm documentary motion from the starting frame to the ending "
+                    f"frame: {scene_prompt}. Keep the exact matte off-white rounded-square marshmallow block, "
+                    "sculpted 3D white half-lidded deadpan eyelids, tiny flat mouth, and thin matte-black limbs "
+                    "100% identical on every single frame. Gentle camera glide, realistic lighting."
                 ),
-                image=types.Image(image_bytes=keyframe_path.read_bytes(), mime_type="image/png"),
+                image=types.Image(image_bytes=start_bytes, mime_type="image/png"),
             ),
-            config=types.GenerateVideosConfig(
-                aspect_ratio="16:9",
-                resolution="720p",
-                duration_seconds=8,
-                number_of_videos=1,
-                generate_audio=False,
-            ),
+            config=types.GenerateVideosConfig(**veo_cfg),
         )
         while not op.done:
             if time.monotonic() - t0 > 300:
-                logger.warning("Veo 16:9 opening timed out; falling back to Ken Burns.")
+                logger.warning("Veo 16:9 %s timed out; falling back to Ken Burns.", label)
                 return None
             time.sleep(5)
             op = vid_client.operations.get(op)
         if getattr(op, "error", None):
-            logger.warning("Veo 16:9 opening error (%s); falling back to Ken Burns.", op.error)
+            logger.warning("Veo 16:9 %s error (%s); falling back to Ken Burns.", label, op.error)
             return None
         resp = getattr(op, "response", None) or getattr(op, "result", None)
         vids = getattr(resp, "generated_videos", None) or []
         if not vids or not getattr(vids[0].video, "video_bytes", None):
             return None
         out_mp4.write_bytes(vids[0].video.video_bytes)
-        logger.info("16:9 opening animation saved -> %s (%.1fs)", out_mp4.name, time.monotonic() - t0)
+        logger.info("16:9 %s animation saved -> %s (%.1fs)", label, out_mp4.name, time.monotonic() - t0)
         return out_mp4
     except Exception as exc:
-        logger.warning("Veo 16:9 opening failed (%s); falling back to Ken Burns.", exc)
+        logger.warning("Veo 16:9 %s failed (%s); falling back to Ken Burns.", label, exc)
         return None
 
 
@@ -595,6 +663,7 @@ def run_weekly_pipeline(
     *,
     dry_run: bool = False,
     animate_opening: bool = True,
+    animate_rank1: bool = True,
     privacy_status: Optional[str] = None,
 ) -> WeeklyRunSummary:
     """Execute the full Weekly 16:9 Korea Trend TOP 5 pipeline on Vertex AI."""
@@ -641,15 +710,17 @@ def run_weekly_pipeline(
     )
     opening_vid: Optional[Path] = None
     if animate_opening:
-        opening_vid = _animate_opening_veo_16_9(
+        opening_vid = _animate_scene_veo_16_9(
             settings,
             keyframe_path=opening_img,
+            ref_bytes=ref_bytes,
             scene_prompt=script.opening_scene_prompt,
             out_mp4=out_dir / "opening_veo.mp4",
+            label="opening",
         )
     opening_audio = tts.generate(script.opening_narration_ja, output_path=out_dir / "audio_00_opening.mp3")
 
-    rank_assets: List[Tuple[WeeklyRankItem, Path, Path, Path]] = []
+    rank_assets: List[Tuple[WeeklyRankItem, Path, Optional[Path], Path, Path]] = []
     for item in script.items:
         img_p = _generate_16_9_scene(
             settings,
@@ -657,12 +728,22 @@ def run_weekly_pipeline(
             out_path=out_dir / f"scene_rank{item.rank}.png",
             ref_bytes=ref_bytes,
         )
+        vid_p: Optional[Path] = None
+        if animate_rank1 and item.rank == 1:
+            vid_p = _animate_scene_veo_16_9(
+                settings,
+                keyframe_path=img_p,
+                ref_bytes=ref_bytes,
+                scene_prompt=item.scene_prompt,
+                out_mp4=out_dir / "rank1_veo.mp4",
+                label="rank1",
+            )
         vo_p = tts.generate(item.narration_ja, output_path=out_dir / f"audio_rank{item.rank}.mp3").path
         kr_p = tts.generate_korean_lesson(
             item.korean_expression.hangul,
             output_path=out_dir / f"audio_rank{item.rank}_kr.mp3",
         ).path
-        rank_assets.append((item, img_p, vo_p, kr_p))
+        rank_assets.append((item, img_p, vid_p, vo_p, kr_p))
 
     closing_img = _generate_16_9_scene(
         settings,
@@ -679,7 +760,7 @@ def run_weekly_pipeline(
     kr_font = resolve_korean_font(settings.project_root, jp_font)
 
     # Use Rank #1 scene (or opening) for thumbnail
-    rank1_img = next((img_p for it, img_p, _, _ in rank_assets if it.rank == 1), opening_img)
+    rank1_img = next((img_p for it, img_p, _, _, _ in rank_assets if it.rank == 1), opening_img)
     thumb_path = render_weekly_thumbnail(
         hero_image_path=rank1_img,
         line1=script.thumbnail_line1_ja,
@@ -707,10 +788,10 @@ def run_weekly_pipeline(
     clips.append(c_open)
     cursor += d_open
 
-    for item, img_p, vo_p, kr_p in rank_assets:
+    for item, img_p, vid_p, vo_p, kr_p in rank_assets:
         c_rank, d_rank = _build_segment_clip(
             image_path=img_p,
-            video_path=None,
+            video_path=vid_p,
             audio_path=vo_p,
             subtitles=item.subtitles,
             badge_label=f"RANK #{item.rank}",
@@ -837,6 +918,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Generate weekly 16:9 Korea Trend TOP 5 YouTube video on Vertex AI.")
     parser.add_argument("--dry-run", action="store_true", help="Generate video & thumbnail without uploading to YouTube.")
     parser.add_argument("--no-veo-opening", action="store_true", help="Skip 8s Veo opening animation (use Ken Burns only).")
+    parser.add_argument("--no-veo-rank1", action="store_true", help="Skip 8s Veo Rank #1 animation (use Ken Burns only).")
     parser.add_argument("--privacy", choices=["private", "unlisted", "public", "scheduled"], default=None)
     args = parser.parse_args(argv)
 
@@ -845,6 +927,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         settings,
         dry_run=args.dry_run,
         animate_opening=not args.no_veo_opening,
+        animate_rank1=not args.no_veo_rank1,
         privacy_status=args.privacy,
     )
     print("\n" + "=" * 72)
