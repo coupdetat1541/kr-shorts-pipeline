@@ -18,48 +18,71 @@ from pipeline.models import NewsItem
 
 logger = logging.getLogger(__name__)
 
-# High-CTR concrete Korean everyday topics that Japanese viewers strongly love (+4.0 pts each)
-HIGH_INTEREST_JP_KEYWORDS: Tuple[str, ...] = (
+# Super-boost Tier 1: Proven 25-54 Japanese female viewer magnets (+5.5 pts each)
+# (Convenience store new sweets, Olive Young/Daiso beauty, Seongsu/Anguk/Hannam cafes, bakery, mart snacks)
+CORE_JP_FEMALE_KEYWORDS: Tuple[str, ...] = (
     "편의점",
+    "CU",
+    "GS25",
+    "세븐일레븐",
+    "신상",
+    "디저트",
+    "꿀조합",
+    "품절",
+    "올리브영",
+    "다이소",
+    "K뷰티",
+    "K-뷰티",
+    "화장품",
+    "스킨케어",
+    "마스크팩",
+    "꿀템",
+    "성수",
+    "더현대",
+    "안국",
+    "한남",
+    "팝업",
     "카페",
+    "베이커리",
+    "빵지순례",
+    "성심당",
+    "케이크",
+    "브런치",
+    "과자",
+    "기념품",
+    "마트",
+    "한강라면",
+    "두바이",
+    "말차",
+    "딸기",
+)
+
+# Tier 2: High-CTR concrete Korean everyday topics that Japanese viewers strongly love (+3.5 pts each)
+HIGH_INTEREST_JP_KEYWORDS: Tuple[str, ...] = CORE_JP_FEMALE_KEYWORDS + (
     "아아",
     "아이스아메리카노",
     "얼죽아",
     "카공",
-    "스터디카페",
     "배달",
     "새벽배송",
     "키오스크",
     "무인",
-    "올리브영",
-    "다이소",
-    "팝업",
-    "성수",
-    "더현대",
     "인생네컷",
     "네컷사진",
     "혼밥",
     "반찬",
     "셀프바",
-    "무한리필",
     "웨이팅",
     "줄서기",
     "지하철",
-    "버스",
     "라면",
-    "한강라면",
     "치킨",
-    "디저트",
     "김밥",
     "떡볶이",
     "붕어빵",
     "호떡",
     "K푸드",
     "찜질방",
-    "코인노래방",
-    "PC방",
-    "도어락",
-    "분리수거",
     "기후동행카드",
     "외국인",
 )
@@ -184,6 +207,17 @@ BLOCKED_KEYWORDS: Tuple[str, ...] = (
     "시애틀",
     "뉴욕",
     "로스앤젤레스",
+    # Dry corporate earnings / B2B / male-tech jargon (low CTR for 25-54 female travel/food audience)
+    "영업이익",
+    "매출액",
+    "실적발표",
+    "상장",
+    "IPO",
+    "반도체",
+    "배터리",
+    "국방",
+    "출마",
+    "공천",
 )
 
 # Institutional / local-PR source names to skip automatically
@@ -261,17 +295,22 @@ def score_news_item(
     now = now or datetime.now(timezone.utc)
     score = 0.0
 
-    # Tiered keyword relevance: strongly prioritize concrete Korean culture/food/cafe/store/manner topics
+    # Tiered keyword relevance: super-boost 25-54 JP female core magnets (convenience store/cafe/Olive Young/Daiso/bakery)
+    core_set = {kw.lower() for kw in CORE_JP_FEMALE_KEYWORDS}
     high_set = {kw.lower() for kw in HIGH_INTEREST_JP_KEYWORDS}
-    high_hits = [kw for kw in matched_keywords if kw.lower() in high_set]
+    core_hits = [kw for kw in matched_keywords if kw.lower() in core_set]
+    tier2_hits = [kw for kw in matched_keywords if kw.lower() in high_set and kw.lower() not in core_set]
     support_hits = [kw for kw in matched_keywords if kw.lower() not in high_set]
-    score += min(len(high_hits), 4) * 4.0
+    score += min(len(core_hits), 4) * 5.5
+    score += min(len(tier2_hits), 3) * 3.5
     score += min(len(support_hits), 4) * 1.5
 
-    # Title-direct bonus: concrete Korean topic right in the headline (not buried in boilerplate)
+    # Title-direct bonus: core 25-54 JP female hook right in the headline
     title_lower = title.lower()
-    if any(kw.lower() in title_lower for kw in HIGH_INTEREST_JP_KEYWORDS):
-        score += 3.0
+    if any(kw.lower() in title_lower for kw in CORE_JP_FEMALE_KEYWORDS):
+        score += 4.5
+    elif any(kw.lower() in title_lower for kw in HIGH_INTEREST_JP_KEYWORDS):
+        score += 2.5
 
     # Recency bonus (max +5.0 for fresh items within 24h, decaying over 7 days)
     if published_at is not None:

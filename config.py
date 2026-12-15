@@ -12,17 +12,17 @@ from dotenv import load_dotenv
 PROJECT_ROOT = Path(__file__).resolve().parent
 load_dotenv(PROJECT_ROOT / ".env")
 
-# Default Korean lifestyle, everyday culture, food/cafe/convenience-store & public manners RSS feeds
-# specifically curated for high-interest topics that Japanese YouTube Shorts viewers love.
+# Default Korean lifestyle, convenience store, K-beauty, cafe/bakery & shopping RSS feeds
+# laser-targeted to our proven core audience: 25-54 Japanese female viewers (80.9% female, 88.4% JP, 85.1% mobile).
 DEFAULT_RSS_FEEDS: Tuple[str, ...] = (
-    # 1. 한국 카페 · 편의점 · 배달 · 식당 · 무인매장 문화/신상
-    "https://news.google.com/rss/search?q=%ED%95%9C%EA%B5%AD+%28%EC%B9%B4%ED%8E%98+OR+%ED%8E%B8%EC%9D%98%EC%A0%90+OR+%EB%B0%B0%EB%8B%AC+OR+%EC%8B%9D%EB%8B%B9+OR+%EB%AC%B4%EC%9D%B8%EB%A7%A4%EC%9E%A5%29+%28%EB%AC%B8%ED%99%94+OR+%ED%8A%B8%EB%A0%8C%EB%93%9C+OR+%EC%8B%A0%EC%83%81+OR+%EC%9C%A0%ED%96%89%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
-    # 2. 지하철 · 버스 · 키오스크 · 새벽배송 · 웨이팅 · 생활 매너/시스템
-    "https://news.google.com/rss/search?q=%ED%95%9C%EA%B5%AD+%28%EC%A7%80%ED%95%98%EC%B2%A0+OR+%ED%82%A4%EC%98%A4%EC%8A%A4%ED%81%AC+OR+%EC%83%88%EB%B2%BD%EB%B0%B0%EC%86%A1+OR+%EC%9B%A8%EC%9D%B4%ED%8C%85+OR+%EC%B9%B4%EA%B3%B5+OR+%ED%98%BC%EB%B0%A5%29+%28%EB%A7%A4%EB%84%88+OR+%EC%97%90%ED%8B%B0%EC%BC%93+OR+%EB%AC%B8%ED%99%94+OR+%EC%9D%BC%EC%83%81%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
-    # 3. 올리브영 · 다이소 · 팝업스토어 · 성수동 · 인생네컷 · MZ 트렌드
-    "https://news.google.com/rss/search?q=%28%EC%98%AC%EB%A6%AC%EB%B8%8C%EC%98%81+OR+%EB%8B%A4%EC%9D%B4%EC%86%8C+OR+%ED%8C%9D%EC%97%85%EC%8A%A4%ED%86%A0%EC%96%B4+OR+%EC%84%B1%EC%88%98%EB%8F%99+OR+%EC%9D%B8%EC%83%9D%EB%84%A4%EC%BB%B7+OR+%EC%B9%B4%EA%B3%B5%EC%A1%B1%29+%28%ED%8A%B8%EB%A0%8C%EB%93%9C+OR+%EC%9D%B8%EA%B8%B0+OR+%EC%9C%A0%ED%96%89+OR+%EA%BF%80%ED%85%9C%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
-    # 4. 외국인·MZ가 열광하는 한국 음식·디저트·라면·치킨·K푸드
-    "https://news.google.com/rss/search?q=%28%EC%99%B8%EA%B5%AD%EC%9D%B8+OR+MZ%EC%84%B8%EB%8C%80%29+%28%ED%8E%B8%EC%9D%98%EC%A0%90+OR+%EC%B9%B4%ED%8E%98+OR+%EB%94%94%EC%A0%80%ED%8A%B8+OR+%EB%9D%BC%EB%A9%B4+OR+%EC%B9%98%ED%82%A8+OR+K%ED%91%B8%EB%93%9C+OR+%EB%B0%98%EC%B0%AC%29+%28%EC%9D%B8%EA%B8%B0+OR+%EC%97%B4%ED%92%8D+OR+%ED%8A%B8%EB%A0%8C%EB%93%9C%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
+    # 1. 한국 편의점 (CU · GS25 · 세븐일레븐) 신상 디저트 · 과자 · 음료 · 꿀조합 · 품절템 (#1 hit category!)
+    "https://news.google.com/rss/search?q=%28%ED%8E%B8%EC%9D%98%EC%A0%90+OR+CU+OR+GS25+OR+%EC%84%B8%EB%B8%90%EC%9D%BC%EB%A0%88%EB%B8%90%29+%28%EC%8B%A0%EC%83%81+OR+%EB%94%94%EC%A0%80%ED%8A%B8+OR+%EA%B3%BC%EC%9E%90+OR+%EA%BF%80%EC%A1%B0%ED%95%A9+OR+%ED%92%88%EC%A0%88+OR+%EC%9D%B8%EA%B8%B0%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
+    # 2. 올리브영 · 다이소 · 성수동 · 더현대 · 안국 · 한남동 · 팝업스토어 K-뷰티 · 스킨케어 · 쇼핑 꿀템
+    "https://news.google.com/rss/search?q=%28%EC%98%AC%EB%A6%AC%EB%B8%8C%EC%98%81+OR+%EB%8B%A4%EC%9D%B4%EC%86%8C+OR+%EC%84%B1%EC%88%98%EB%8F%99+OR+%EB%8D%94%ED%98%84%EB%8C%80+OR+%EC%95%88%EA%B5%AD+OR+%ED%95%9C%EB%82%A8%EB%8F%99+OR+%ED%8C%9D%EC%97%85%EC%8A%A4%ED%86%A0%EC%96%B4%29+%28%EB%B7%B0%ED%8B%B0+OR+%EC%8A%A4%ED%82%A8%EC%BC%80%EC%96%B4+OR+%EA%BF%80%ED%85%9C+OR+%ED%92%88%EC%A0%88+OR+%EC%87%BC%ED%95%91+OR+%EC%9C%A0%ED%96%89%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
+    # 3. 한국 카페 · 디저트 · 베이커리 · 빵지순례 · 성심당 · 브런치 · 길거리음식 핫플 트렌드
+    "https://news.google.com/rss/search?q=%ED%95%9C%EA%B5%AD+%28%EC%B9%B4%ED%8E%98+OR+%EB%94%94%EC%A0%80%ED%8A%B8+OR+%EB%B2%A0%EC%9D%B4%EC%BB%A4%EB%A6%AC+OR+%EB%B9%B5%EC%A7%80%EC%88%9C%EB%A1%80+OR+%EC%84%B1%EC%8B%AC%EB%8B%B9+OR+%EB%B8%8C%EB%9F%B0%EC%B9%98+OR+%EB%B6%95%EC%96%B4%EB%B9%B5+OR+%ED%98%B8%EB%96%A1%29+%28%EC%9D%B8%EA%B8%B0+OR+%ED%8A%B8%EB%A0%8C%EB%93%9C+OR+%EC%8B%A0%EC%83%81+OR+%EC%9B%A8%EC%9D%B4%ED%8C%85+OR+%EC%9C%A0%ED%96%89%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
+    # 4. 외국인 여행객이 열광하는 한국 마트 기념품 · 과자 · 라면 · K푸드 · 식당 · 생활 꿀팁
+    "https://news.google.com/rss/search?q=%28%EC%99%B8%EA%B5%AD%EC%9D%B8+%EA%B4%80%EA%B4%91%EA%B0%9D+OR+%ED%95%9C%EA%B5%AD+%EC%97%AC%ED%96%89%29+%28%EB%A7%88%ED%8A%B8+OR+%EA%B8%B0%EB%85%90%ED%92%88+OR+%EA%B3%BC%EC%9E%90+OR+%EB%9D%BC%EB%A9%B4+OR+%ED%8E%B8%EC%9D%98%EC%A0%90+OR+%EC%B9%B4%ED%8E%98+OR+%EC%98%AC%EB%A6%AC%EB%B8%8C%EC%98%81+OR+K%ED%91%B8%EB%93%9C%29+when:7d&hl=ko&gl=KR&ceid=KR:ko",
 )
 
 

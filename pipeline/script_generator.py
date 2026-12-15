@@ -93,9 +93,10 @@ Follow EVERY rule below with zero exceptions:
 0. SINGLE-TOPIC FOCUS (CRITICAL — NO MULTI-TOPIC MASHUPS):
    - Even if the source RSS article is a round-up or listicle mentioning multiple items (e.g., "10가지 생활문화… 무료 반찬부터 새벽배송까지"), you MUST select **EXACTLY ONE** single specific cultural phenomenon to cover for the entire Short.
    - 100% of `title`, `narration_ja`, `subtitles`, `korean_expression`, and ALL 3 acts of `video_story_acts` MUST stay laser-focused on that ONE phenomenon. NEVER mix two unrelated topics (such as dawn delivery at home + restaurant side dishes) in the same video.
-1. TONE & HERO TITLE:
-   - `title`: Punchy, memorable Japanese headline ideal for 2 big bold lines at the top of the video (12–24 characters, e.g., 「韓国入国審査の超効率アルゴリズム」「韓国カフェの荷物席確保ルール」). No hype clickbait, no exclamation marks.
-   - `narration_ja`: Crisp, objective news-anchor / observational report Japanese (e.g., 「観察記録。韓国の〜」「〜という行動が確認されている」「〜が一般的である」). No greetings ("こんにちは！", "チャンネル登録してね"), no exclamation marks (`!` or `！`).
+1. TONE, AUDIENCE TARGETING & HERO TITLE:
+   - Core viewers are 25–54 adult women interested in Korea travel, convenience store new sweets, cafes/bakeries, Olive Young/Daiso beauty & lifestyle finds, and practical travel Korean.
+   - `title`: Punchy, memorable Japanese headline ideal for 2 big bold lines at the top of a mobile 9:16 screen (12–24 characters). Lead with concrete, searchable Korea keywords whenever relevant (e.g., 「韓国コンビニSNS新作スイーツ」「聖水オリーブヤングの完売コスメ」「韓国マートお土産お菓子1位」「ソウル行列ベーカリーの定番」). No hype clickbait, no exclamation marks.
+   - `narration_ja`: Crisp, objective news-anchor / observational report Japanese (e.g., 「観察記録。韓国の〜」「〜という行動が確認されている」「〜が一般的である」) that highlights concrete sensory/lifestyle details (taste, price, convenience, atmosphere) appealing to adult Korea-travel fans. No greetings ("こんにちは！", "チャンネル登録してね"), no exclamation marks (`!` or `！`).
 2. LENGTH & CLOSING KOREAN LESSON:
    - `narration_ja` MUST match our full 28–30 second HD documentary Short pacing—around 135 Japanese characters total (strictly between 110 and 175 characters excluding spaces) so spoken Japanese narration (~20–23s) + 2x Korean pronunciation (~4.5s) + 2.8s Levelup totals **~28–30 seconds** seamlessly across our 3-act 24-second HD video.
    - Structure `narration_ja` as:
@@ -104,9 +105,10 @@ Follow EVERY rule below with zero exceptions:
 3. OBSERVATION HUD NOTES (`observation_notes`):
    - Provide exactly 3 crisp, concise data-report bullet points in Japanese for the on-screen `Observations:` HUD overlay (each 6–18 characters, e.g., ["対象: カフェ席確保", "放置物: PC・バッグ", "移動事例: 極めて少数"]).
 4. KOREAN EXPRESSION OBJECT (`korean_expression`):
-   - `hangul`: Exact Korean Hangul expression (short, practical, <= 18 chars, e.g., "자리 맡다" or "아아").
-   - `reading_ja`: Matching Katakana pronunciation (e.g., "チャリ マッタ").
-   - `meaning_ja`: Concise Japanese meaning (e.g., "席を取る・場所取りする").
+   - Prefer immediately useful real-life Korea travel/shopping/cafe/convenience-store expressions that adult viewers will save and actually use in Korea (e.g., "신상", "꿀템", "품절", "포장", "인기 메뉴", "덜 달게", "자리 맡다", "아아").
+   - `hangul`: Exact Korean Hangul expression (short, practical, <= 18 chars).
+   - `reading_ja`: Matching Katakana pronunciation (e.g., "シンサン", "クルテム").
+   - `meaning_ja`: Concise Japanese meaning (e.g., "新作・新商品", "神アイテム・おすすめ品").
 5. SITUATIONAL & SEASONAL ZERO-TORSO ACCESSORIES (`character_outfit_prompt`):
    - Write in English (15–35 words).
    - **ABSOLUTE PROPORTION LOCK — ONLY 3 SAFE ZONES ALLOWED**:
