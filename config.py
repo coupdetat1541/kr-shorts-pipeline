@@ -308,6 +308,9 @@ class Settings:
     youtube_publish_time_kst: str = field(
         default_factory=lambda: os.getenv("YOUTUBE_PUBLISH_TIME_KST", "19:00").strip()
     )
+    youtube_publish_delay_days: int = field(
+        default_factory=lambda: _parse_int_env("YOUTUBE_PUBLISH_DELAY_DAYS", 3)
+    )
     youtube_category_id: str = field(
         default_factory=lambda: os.getenv("YOUTUBE_CATEGORY_ID", "22").strip()
     )

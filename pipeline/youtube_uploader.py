@@ -29,13 +29,15 @@ _KST = timezone(timedelta(hours=9))
 def compute_next_publish_at_iso(
     publish_time_kst: str = "19:00",
     *,
+    delay_days: int = 0,
     now_utc: Optional[datetime] = None,
     min_lead_minutes: int = 5,
 ) -> str:
-    """Compute the next upcoming RFC 3339 KST timestamp (e.g., `2026-12-09T19:00:00+09:00`) for YouTube `publishAt`.
+    """Compute the upcoming RFC 3339 KST timestamp (e.g., `2026-12-22T19:00:00+09:00`) for YouTube `publishAt`.
 
-    If today's target KST time is already past (or within `min_lead_minutes`), automatically rolls to tomorrow
-    so YouTube Data API v3 never rejects a past `publishAt` timestamp.
+    When `delay_days > 0` (e.g., `3`), schedules at `publish_time_kst` exactly `delay_days` calendar days
+    after today in KST. When `delay_days == 0`, schedules for today if at least `min_lead_minutes` remain,
+    otherwise automatically rolls to tomorrow.
     """
     raw = (publish_time_kst or "19:00").strip()
     parts = raw.split(":")
@@ -44,9 +46,12 @@ def compute_next_publish_at_iso(
     hour, minute = int(parts[0]), int(parts[1])
     if not (0 <= hour <= 23 and 0 <= minute <= 59):
         raise ValueError(f"Invalid HH:MM time for YOUTUBE_PUBLISH_TIME_KST: {publish_time_kst!r}")
+    if delay_days < 0:
+        raise ValueError(f"YOUTUBE_PUBLISH_DELAY_DAYS must be >= 0, got: {delay_days!r}")
 
     now_kst = (now_utc or datetime.now(timezone.utc)).astimezone(_KST)
-    candidate = now_kst.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    target_day = now_kst + timedelta(days=delay_days)
+    candidate = target_day.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if candidate <= now_kst + timedelta(minutes=min_lead_minutes):
         candidate += timedelta(days=1)
     return candidate.isoformat()
@@ -184,7 +189,8 @@ class YouTubeUploader:
             # YouTube Data API v3 requires privacyStatus="private" alongside RFC 3339 `publishAt`
             api_privacy = "private"
             scheduled_publish_at = publish_at_iso or compute_next_publish_at_iso(
-                self.settings.youtube_publish_time_kst
+                self.settings.youtube_publish_time_kst,
+                delay_days=self.settings.youtube_publish_delay_days,
             )
         else:
             api_privacy = effective_privacy

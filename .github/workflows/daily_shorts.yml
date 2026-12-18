@@ -100,6 +100,7 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY_STATUS: ${{ (inputs.privacy_status != '' && inputs.privacy_status != 'default') && inputs.privacy_status || vars.YOUTUBE_PRIVACY_STATUS || 'private' }}
           YOUTUBE_PUBLISH_TIME_KST: ${{ vars.YOUTUBE_PUBLISH_TIME_KST || '19:00' }}
+          YOUTUBE_PUBLISH_DELAY_DAYS: ${{ vars.YOUTUBE_PUBLISH_DELAY_DAYS || '3' }}
           TTS_PROVIDER: ${{ vars.TTS_PROVIDER || 'gemini' }}
           GEMINI_TTS_VOICE: ${{ vars.GEMINI_TTS_VOICE || 'Alnilam' }}
           GEMINI_KR_TTS_VOICES: ${{ vars.GEMINI_KR_TTS_VOICES || 'Alnilam,Erinome' }}

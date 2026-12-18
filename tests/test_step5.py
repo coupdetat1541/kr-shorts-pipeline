@@ -116,6 +116,11 @@ def test_youtube_metadata_formatting_helpers() -> None:
     assert compute_next_publish_at_iso("19:00", now_utc=early_utc) == "2026-12-09T19:00:00+09:00"
     late_utc = datetime(2026, 12, 9, 10, 5, 0, tzinfo=timezone.utc)  # 19:05 KST
     assert compute_next_publish_at_iso("19:00", now_utc=late_utc) == "2026-12-10T19:00:00+09:00"
+    # 3-day buffer scheduling: Dec 19 16:20 KST -> Dec 22 19:00 KST; Dec 19 22:00 KST -> Dec 22 19:00 KST
+    dec19_early = datetime(2026, 12, 19, 7, 20, 0, tzinfo=timezone.utc)  # 16:20 KST
+    assert compute_next_publish_at_iso("19:00", delay_days=3, now_utc=dec19_early) == "2026-12-22T19:00:00+09:00"
+    dec19_late = datetime(2026, 12, 19, 13, 0, 0, tzinfo=timezone.utc)  # 22:00 KST
+    assert compute_next_publish_at_iso("19:00", delay_days=3, now_utc=dec19_late) == "2026-12-22T19:00:00+09:00"
 
 
 def test_youtube_uploader_scheduled_publish_sets_private_and_publish_at(tmp_path: Path) -> None:
