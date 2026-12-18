@@ -76,10 +76,12 @@ def title_similarity(title_a: str, title_b: str) -> float:
     tokens_b = _tokenize(norm_b)
     if tokens_a and tokens_b:
         jaccard = len(tokens_a & tokens_b) / len(tokens_a | tokens_b)
+        min_overlap = len(tokens_a & tokens_b) / max(1, min(len(tokens_a), len(tokens_b)))
     else:
         jaccard = 0.0
+        min_overlap = 0.0
 
-    return max(seq_ratio, jaccard)
+    return max(seq_ratio, jaccard, min_overlap * 0.85)
 
 
 class HistoryStore:
@@ -87,7 +89,7 @@ class HistoryStore:
 
     SCHEMA_VERSION = 1
 
-    def __init__(self, history_path: Path, similarity_threshold: float = 0.65) -> None:
+    def __init__(self, history_path: Path, similarity_threshold: float = 0.45) -> None:
         self.history_path = Path(history_path)
         self.similarity_threshold = similarity_threshold
         self._records: List[PublishedRecord] = []
@@ -171,11 +173,29 @@ class HistoryStore:
 
         return selected
 
+    def recent_korean_words(self, limit: int = 14) -> List[str]:
+        """Return recently taught Korean Hangul expressions (most recent last) to prevent repeats."""
+        words: List[str] = []
+        for rec in self._records[-limit:]:
+            if rec.status == "failed":
+                continue
+            w = (rec.korean_hangul or "").strip()
+            if w and w not in words:
+                words.append(w)
+        # Transition seed: legacy records created before `korean_hangul` tracking lack the field,
+        # so keep recently overused words blocked immediately until new tracked records accumulate.
+        if len(words) < 3 and len(self._records) >= 3:
+            for legacy_word in ("신상", "김장", "한강라면", "새벽배송"):
+                if legacy_word not in words:
+                    words.append(legacy_word)
+        return words
+
     def record_published(
         self,
         item: NewsItem,
         *,
         script_title_ja: str = "",
+        korean_hangul: Optional[str] = None,
         video_id: Optional[str] = None,
         status: str = "published",
     ) -> PublishedRecord:
@@ -187,6 +207,7 @@ class HistoryStore:
             normalized_title=normalize_title(item.title),
             source=item.source,
             script_title_ja=script_title_ja,
+            korean_hangul=(korean_hangul or "").strip() or None,
             video_id=video_id,
             status=status,
         )

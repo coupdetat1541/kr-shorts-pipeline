@@ -144,6 +144,7 @@ class PublishedRecord(BaseModel):
     normalized_title: str
     source: str = ""
     script_title_ja: str = ""
+    korean_hangul: Optional[str] = None
     video_id: Optional[str] = None
     status: str = Field(default="published", description="selected | published | failed")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

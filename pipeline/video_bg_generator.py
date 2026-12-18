@@ -494,19 +494,18 @@ class BackgroundVideoGenerator:
 
             if idx == 1:
                 shot_framing = (
-                    "ACT 1 CAMERA & ACTION POSE (MEDIUM-WIDE HANDS-ON ACTION): "
-                    "Capture the marshmallow in an active 3/4 view directly participating hands-on in the Korean "
-                    "activity alongside the real Korean props/people, with BOTH thin matte-black hands actively "
-                    "engaged in the task (mixing, holding, reaching, operating). "
-                    "STRICTLY DO NOT stand stiffly facing straight at the camera and NEVER do a thumbs-up."
+                    "ACT 1 CAMERA & ACTION POSE (0.0s SCROLL-STOPPING HERO CLOSE-UP): "
+                    "Open immediately on a vivid, eye-catching close-up of the hero Korean dessert/food/cosmetic/item "
+                    "with rich color, texture, or steam right in front of the marshmallow as its thin matte-black hands "
+                    "actively unwrap, lift, scoop, or taste it in a dynamic 3/4 view. "
+                    "Make frame 1 immediately appetizing and visually arresting for mobile viewers."
                 )
             elif not is_final:
                 shot_framing = (
-                    f"ACT {idx} CAMERA & ACTION POSE (DYNAMIC CLOSE-UP / DIFFERENT SIDE ANGLE): "
-                    "Use a noticeably closer, different documentary camera angle focusing tightly on the marshmallow "
-                    "actively experiencing/tasting/handling the peak Korean food or cultural detail with its thin "
-                    "matte-black hands in motion. "
-                    "STRICTLY DO NOT stand stiffly facing straight at the camera and NEVER do a thumbs-up."
+                    f"ACT {idx} CAMERA & ACTION POSE (MEDIUM-WIDE CONTEXT & HANDS-ON ACTION, DIFFERENT ANGLE): "
+                    "Switch to a fresh medium-wide documentary angle showing the authentic South Korean store, cafe, "
+                    "aisle, or table setting where the marshmallow actively browses, picks up items, or interacts with "
+                    "the surroundings using its thin matte-black hands."
                 )
             else:
                 shot_framing = (

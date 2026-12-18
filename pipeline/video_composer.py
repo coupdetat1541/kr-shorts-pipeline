@@ -642,8 +642,9 @@ def _draw_mixed_line_outlined(
     kr_font: Optional[ImageFont.FreeTypeFont],
     *,
     stroke_width: int,
+    fill_rgba: Tuple[int, int, int, int] = (255, 255, 255, 255),
 ) -> None:
-    """Draw a bold white outlined line with drop shadow, switching to `kr_font` for Hangul runs."""
+    """Draw a bold outlined line with drop shadow, switching to `kr_font` for Hangul runs."""
     if kr_font is None or not _HANGUL_RUN_RE.search(line):
         draw.text(
             (x_start, y_origin + 6),
@@ -657,7 +658,7 @@ def _draw_mixed_line_outlined(
             (x_start, y_origin),
             line,
             font=jp_font,
-            fill=(255, 255, 255, 255),
+            fill=fill_rgba,
             stroke_width=stroke_width,
             stroke_fill=(14, 14, 16, 255),
         )
@@ -684,7 +685,7 @@ def _draw_mixed_line_outlined(
         )
         cur_x += float(f.getlength(seg))
 
-    # Pass 2: Crisp bold white with dark outline across all runs
+    # Pass 2: Crisp bold text with dark outline across all runs
     cur_x = float(x_start)
     for seg, is_kr in runs:
         f = kr_font if is_kr else jp_font
@@ -693,7 +694,7 @@ def _draw_mixed_line_outlined(
             (int(round(cur_x)), y_origin + dy),
             seg,
             font=f,
-            fill=(255, 255, 255, 255),
+            fill=fill_rgba,
             stroke_width=stroke_width,
             stroke_fill=(14, 14, 16, 255),
         )
@@ -708,8 +709,9 @@ def _draw_subtitle_telop(
     kr_font: Optional[ImageFont.FreeTypeFont] = None,
     center_y: int = SUBTITLE_CENTER_Y,
     max_width: int = SUBTITLE_MAX_WIDTH,
+    is_hook: bool = False,
 ) -> None:
-    """Draw concept-art matching bold white Japanese/mixed subtitle with thick black outline."""
+    """Draw concept-art matching bold Japanese/mixed subtitle (golden yellow highlight on the 0-2s hook)."""
     if not text.strip():
         return
     draw = ImageDraw.Draw(canvas, "RGBA")
@@ -723,11 +725,12 @@ def _draw_subtitle_telop(
 
     total_h = sum(line_heights) + line_spacing * max(0, len(lines) - 1)
     cur_y = center_y - total_h // 2
+    fill_color = (255, 224, 70, 255) if is_hook else (255, 255, 255, 255)
 
     for line, (_, top_y, _), lw, lh in zip(lines, metrics, line_widths, line_heights):
         tx = (canvas.width - lw) // 2 + (stroke_w if (kr_font is not None and _HANGUL_RUN_RE.search(line)) else 0)
         ty = cur_y - top_y
-        _draw_mixed_line_outlined(draw, tx, ty, line, font, kr_font, stroke_width=stroke_w)
+        _draw_mixed_line_outlined(draw, tx, ty, line, font, kr_font, stroke_width=stroke_w, fill_rgba=fill_color)
         cur_y += lh + line_spacing
 
 
@@ -1413,7 +1416,13 @@ class VideoComposer:
                     return cached
                 layer = base_overlay.copy()
                 if 0 <= cue_idx < len(cues):
-                    _draw_subtitle_telop(layer, cues[cue_idx].text, subtitle_font, kr_font=kr_subtitle_font)
+                    _draw_subtitle_telop(
+                        layer,
+                        cues[cue_idx].text,
+                        subtitle_font,
+                        kr_font=kr_subtitle_font,
+                        is_hook=(cue_idx == 0),
+                    )
                 prepared = _prepare_overlay(layer)
                 subtitle_overlay_cache[cue_idx] = prepared
                 return prepared

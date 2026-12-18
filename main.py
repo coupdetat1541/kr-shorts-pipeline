@@ -203,7 +203,11 @@ def run_pipeline(
             topic = collector.select_best_topic()
     logger.info("Selected topic: %s (source=%s, score=%.2f)", topic.title, topic.source, topic.score)
 
-    script: ShortsScript = scripter.generate_script(topic)
+    recent_kr = store.recent_korean_words(limit=14)
+    try:
+        script: ShortsScript = scripter.generate_script(topic, recent_korean_words=recent_kr)
+    except TypeError:
+        script = scripter.generate_script(topic)
     script_json_path = settings.output_dir / "script.json"
     script_json_path.write_text(
         json.dumps(script.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
@@ -336,6 +340,7 @@ def run_pipeline(
             store.record_published(
                 topic,
                 script_title_ja=script.title,
+                korean_hangul=script.korean_expression.hangul,
                 video_id=None,
                 status="selected",
             )
@@ -352,6 +357,7 @@ def run_pipeline(
             store.record_published(
                 topic,
                 script_title_ja=script.title,
+                korean_hangul=script.korean_expression.hangul,
                 video_id=upload_result.video_id,
                 status="published",
             )

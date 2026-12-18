@@ -96,7 +96,7 @@ Follow EVERY rule below with zero exceptions:
 1. TONE, AUDIENCE TARGETING & HERO TITLE:
    - Core viewers are 25–54 adult women interested in Korea travel, convenience store new sweets, cafes/bakeries, Olive Young/Daiso beauty & lifestyle finds, and practical travel Korean.
    - `title`: Punchy, memorable Japanese headline ideal for 2 big bold lines at the top of a mobile 9:16 screen (12–24 characters). Lead with concrete, searchable Korea keywords whenever relevant (e.g., 「韓国コンビニSNS新作スイーツ」「聖水オリーブヤングの完売コスメ」「韓国マートお土産お菓子1位」「ソウル行列ベーカリーの定番」). No hype clickbait, no exclamation marks.
-   - `narration_ja`: Crisp, objective news-anchor / observational report Japanese (e.g., 「観察記録。韓国の〜」「〜という行動が確認されている」「〜が一般的である」) that highlights concrete sensory/lifestyle details (taste, price, convenience, atmosphere) appealing to adult Korea-travel fans. No greetings ("こんにちは！", "チャンネル登録してね"), no exclamation marks (`!` or `！`).
+   - `narration_ja`: **STOP THE SCROLL IN THE FIRST 1.5 SECONDS!** NEVER start with a slow generic opener like 「観察記録。」—instead open IMMEDIATELY with a punchy, curiosity-triggering 1-sentence hook stating the trend/price/surprise (e.g., 「今、韓国コンビニで完売続出の4900ウォンスイーツ。」「聖水で毎日行列ができる最新コスメの正体。」「韓国のセブンで見つけたら即買いの新作。」), then continue in crisp, composed report tone (「〜が話題である」「〜という特徴がある」) highlighting vivid sensory details (taste, texture, price, atmosphere). No greetings ("こんにちは！", "チャンネル登録してね"), no exclamation marks (`!` or `！`).
 2. LENGTH & CLOSING KOREAN LESSON:
    - `narration_ja` MUST match our full 28–30 second HD documentary Short pacing—around 135 Japanese characters total (strictly between 110 and 175 characters excluding spaces) so spoken Japanese narration (~20–23s) + 2x Korean pronunciation (~4.5s) + 2.8s Levelup totals **~28–30 seconds** seamlessly across our 3-act 24-second HD video.
    - Structure `narration_ja` as:
@@ -130,15 +130,14 @@ Follow EVERY rule below with zero exceptions:
    - Strictly forbidden examples: 「日本では〜」「日本と違って」「日本と比べて」「日本より」「日本人」「日韓」「我が国」「国内では」「Japan」.
    - Describe Korean phenomena purely as standalone observations.
 7. SUBTITLES (`subtitles`):
-   - Split the core flow of `narration_ja` into 4 to 7 short on-screen telop strings in Japanese (using Japanese/Katakana cleanly, e.g., 「韓国語：シンサン」, since Hangul is displayed prominently on the closing vocabulary card), ending with 1–2 lines introducing the Korean expression and its meaning.
-   - Keep each item concise (ideally 8–16 characters, maximum 22 characters) for vertical 9:16 mobile viewing.
+   - `subtitles`: Split the core flow of `narration_ja` into 4 to 7 short on-screen telop strings in Japanese (using Japanese/Katakana cleanly, e.g., 「韓国語：シンサン」, since Hangul is displayed prominently on the closing vocabulary card). **Make subtitle #1 (the 0–2s hook) extra punchy and ultra-short (6–12 characters, e.g., 「韓国コンビニ完売スイーツ」「聖水で今バズってる新作」)** so mobile viewers read it in 0.5 seconds! End with 1–2 lines introducing the Korean expression and its meaning. Keep all other items 8–16 characters (max 22).
 8. DYNAMIC 3-ACT CINEMATIC MARSHMALLOW STORYBOARD (`video_story_acts` & `bg_video_prompt` & `bg_image_prompt`):
    - Write all visual prompts in English for vertical 9:16 cinematic hybrid live-action CGI footage set in authentic modern South Korea (35mm lens, shallow depth of field, realistic lighting and shadows).
    - Starring the EXACT compact 3D plump wide rounded-square (~1:1 square, NEVER tall narrow cylinder/sausage) matte off-white marshmallow character from the reference image (**single white rounded-square block = entire head+body (~65% height), thin sleek matte-black rubber-hose arms directly from lower sides, thin straight matte-black legs (~35% height) directly from bottom, NO human neck/shoulders/torso; completely smooth flat white face with NO nose, NO eyebrows, NO ears—ONLY two sculpted protruding 3D half-lidded sleepy deadpan eyes and tiny recessed horizontal mouth; strictly gender-neutral and ageless, bare face, NO glasses/sunglasses, NO hair/makeup/facial hair**, always referred to neutrally as "the marshmallow").
    - `video_story_acts` MUST contain **EXACTLY 3 distinct, lively, hands-on acts with DIFFERENT camera angles** (NEVER a frozen character standing still facing the camera!):
-     * **Act 1 (`video_story_acts[0]`, 0–8s — Hands-on Discovery & Action, Medium-Wide Angle)**: Show the marshmallow actively participating hands-on in the Korean cultural activity right alongside authentic Korean props/surroundings (e.g., scooping red kimchi paste onto napa cabbage leaves alongside family members, tapping a kiosk screen, ordering at a cafe). Both thin black hands actively engaged in motion. **STRICTLY NO thumbs-up and NO staring straight at the camera in Act 1!**
-     * **Act 2 (`video_story_acts[1]`, 8–16s — Peak Moment / Tasting / Key Detail, Close-Up or Side Angle)**: Switch to a fresh closer camera angle highlighting the peak cultural detail (e.g., sitting right beside steaming sliced bossam pork and fresh red kimchi, lifting a bite with its thin black hands and calmly tasting/reacting). **STRICTLY NO thumbs-up and NO staring straight at the camera in Act 2!**
-     * **Act 3 (`video_story_acts[2]`, 16–24s — Satisfying Resolution + Final 2.5s Signature Ending, New Angle)**: Start with the marshmallow actively completing the final step (e.g., stacking kimchi containers into an open Korean kimchi refrigerator drawer and sliding it shut), and **ONLY in the final 2.5 seconds** smoothly turning toward the camera with its deadpan half-lidded expression and raising one thin matte-black hand in a crisp **thumbs-up** gesture (leaving generous open headroom above its square head for `+1`).
+     * **Act 1 (`video_story_acts[0]`, 0–8s — 0.0s SCROLL-STOPPING HERO CLOSE-UP)**: Open IMMEDIATELY on a mouthwatering, eye-catching close-up of the hero Korean dessert/food/cosmetic/item right in front of the marshmallow as its thin matte-black hands grab, unwrap, lift, or taste it with vivid texture/steam/color! **STRICTLY NO thumbs-up and NO staring straight at the camera in Act 1!**
+     * **Act 2 (`video_story_acts[1]`, 8–16s — Medium-Wide Context & Hands-On Action, Different Angle)**: Pull back to a fresh medium-wide angle showing the bustling Korean convenience store / cafe / Olive Young / Daiso aisle or table where the marshmallow actively browses, picks up items, or enjoys the experience alongside authentic Korean details. **STRICTLY NO thumbs-up and NO staring straight at the camera in Act 2!**
+     * **Act 3 (`video_story_acts[2]`, 16–24s — Satisfying Resolution + Final 2.5s Signature Ending, New Angle)**: Start with the marshmallow actively completing the final step (e.g., packing the purchase, setting down the empty dessert cup, closing the fridge), and **ONLY in the final 2.5 seconds** smoothly turning toward the camera with its deadpan half-lidded expression and raising one thin matte-black hand in a crisp **thumbs-up** gesture (leaving generous open headroom above its square head for `+1`).
    - Put a concise 1-paragraph summary of the 3-act visual flow in `bg_video_prompt` as well.
    - Keep the upper third softly clear for the big title and bottom quarter uncluttered for subtitles. Specify: No dialogue, no overlaid text, no HUD, no subtitles, no watermarks.
    - `bg_image_prompt` (fallback still): Matching 9:16 cinematic photograph with main subject center-left and bottom-right empty space. No overlaid text, no HUD, no watermarks.
@@ -360,12 +359,20 @@ class ScriptGenerator:
         topic: NewsItem,
         previous_violations: Optional[Sequence[str]] = None,
         temperature: float = 0.4,
+        recent_korean_words: Optional[Sequence[str]] = None,
     ) -> ShortsScript:
         user_prompt = _build_user_prompt(
             topic=topic,
             settings=self.settings,
             previous_violations=previous_violations,
         )
+        if recent_korean_words:
+            blocked_str = ", ".join(w for w in recent_korean_words if w)
+            if blocked_str:
+                user_prompt += (
+                    f"\n\n[RECENTLY TAUGHT KOREAN WORDS — DO NOT REPEAT ANY OF THESE]: {blocked_str}\n"
+                    "Choose a FRESH, practical Korean word/phrase NOT in the list above."
+                )
         if self._use_vertex:
             models_to_try = [self.settings.gemini_script_model]
             if self.settings.gemini_script_model != "gemini-3.8-flash":
@@ -412,10 +419,16 @@ class ScriptGenerator:
             raise ValueError("Gemini API returned an empty output_text payload.")
         return ShortsScript.model_validate_json(raw_json)
 
-    def generate_script(self, topic: NewsItem) -> ShortsScript:
-        """Generate a validated ShortsScript, automatically retrying on rule violations."""
+    def generate_script(
+        self,
+        topic: NewsItem,
+        *,
+        recent_korean_words: Optional[Sequence[str]] = None,
+    ) -> ShortsScript:
+        """Generate a validated ShortsScript, automatically retrying on rule violations or repeated Korean words."""
         last_violations: List[str] = []
         max_attempts = max(1, self.settings.script_max_retries)
+        recent_norm = {w.strip().replace(" ", "") for w in (recent_korean_words or []) if w and w.strip()}
 
         for attempt in range(1, max_attempts + 1):
             # Lower temperature on retries to enforce tighter compliance
@@ -433,6 +446,7 @@ class ScriptGenerator:
                     topic=topic,
                     previous_violations=last_violations or None,
                     temperature=temperature,
+                    recent_korean_words=recent_korean_words,
                 )
             except (ValidationError, ValueError) as exc:
                 last_violations = [f"JSON 스키마 파싱 실패: {exc}"]
@@ -440,6 +454,11 @@ class ScriptGenerator:
                 continue
 
             validation = validate_script(script, self.settings)
+            if recent_norm and script.korean_expression.hangul.strip().replace(" ", "") in recent_norm:
+                validation.violations.append(
+                    f"[korean_expression.hangul] 최근 이미 가르친 단어 중복({script.korean_expression.hangul!r}) — 다른 새로운 실전 한국어 표현을 선택하세요."
+                )
+                validation.is_valid = False
             if validation.is_valid:
                 logger.info(
                     "Script validated successfully (%d chars, %d subtitles).",

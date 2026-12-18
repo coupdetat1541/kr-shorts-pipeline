@@ -207,7 +207,7 @@ BLOCKED_KEYWORDS: Tuple[str, ...] = (
     "시애틀",
     "뉴욕",
     "로스앤젤레스",
-    # Dry corporate earnings / B2B / male-tech jargon (low CTR for 25-54 female travel/food audience)
+    # Dry corporate earnings / B2B / stat-heavy PR (low CTR for 25-54 female travel/food audience)
     "영업이익",
     "매출액",
     "실적발표",
@@ -218,6 +218,10 @@ BLOCKED_KEYWORDS: Tuple[str, ...] = (
     "국방",
     "출마",
     "공천",
+    "결제만",
+    "만건",
+    "억건",
+    "점포 수",
 )
 
 # Institutional / local-PR source names to skip automatically
