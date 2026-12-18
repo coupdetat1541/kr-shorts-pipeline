@@ -8,6 +8,7 @@
       "normalized_title": "단독 외국인이 놀라는 한국의 생활문화 10가지 무료 반찬부터 새벽배송까지 일상이 된 편리함",
       "source": "한국미디어일보",
       "script_title_ja": "韓国の暮らしを支える「早朝配送」",
+      "korean_hangul": null,
       "video_id": "w7AxcYog2UI",
       "status": "published",
       "created_at": "2026-12-08T08:46:39.446590Z"
@@ -19,6 +20,7 @@
       "normalized_title": "sns에서 시작된 편의점 음식 열풍 유행을 찾아 나서는 소비자들",
       "source": "시빅뉴스",
       "script_title_ja": "韓国コンビニSNS新作グルメ現象",
+      "korean_hangul": null,
       "video_id": "NOOoJMu7M7c",
       "status": "published",
       "created_at": "2026-12-08T10:22:14.759535Z"
@@ -30,6 +32,7 @@
       "normalized_title": "일상에 즐거움을 더하다 함께하는 여가문화생활",
       "source": "서귀포시장애인종합복지관",
       "script_title_ja": "韓国・地域センターの趣味教室",
+      "korean_hangul": null,
       "video_id": "Q_YIYiNxIz4",
       "status": "published",
       "created_at": "2026-12-09T10:50:33.093799Z"
@@ -41,6 +44,7 @@
       "normalized_title": "한국 겨울의 연례 대행사 김장 문화 배추 수십 포기 버무리고 갓 삶은 수육에 겉절이 한 점",
       "source": "Scheduled Topic",
       "script_title_ja": "韓国冬の風物詩 キムジャンと専用冷蔵庫",
+      "korean_hangul": null,
       "video_id": "tiCSdI_4yOk",
       "status": "published",
       "created_at": "2026-12-09T17:04:06.184724Z"
@@ -52,6 +56,7 @@
       "normalized_title": "오뚜기 동대문 대표 음식 라면으로 재해석 외국인 관광객도 찾았다",
       "source": "이코노미사이언스",
       "script_title_ja": "東大門グルメを再現した韓国の最新ラーメン",
+      "korean_hangul": null,
       "video_id": "ENW2E5Kcn_w",
       "status": "published",
       "created_at": "2026-12-13T11:33:43.380221Z"
@@ -63,6 +68,7 @@
       "normalized_title": "점포 수 줄어도 매출은 늘었다 장보기 외국인 잡는 편의점",
       "source": "글로벌이코노믹",
       "script_title_ja": "韓国コンビニの「スーパー化」現象",
+      "korean_hangul": null,
       "video_id": "jjltBoLTovw",
       "status": "published",
       "created_at": "2026-12-14T07:24:57.658084Z"
@@ -74,6 +80,7 @@
       "normalized_title": "한강라면에 빠진 외국인들 한국의 일상이 여행의 로망 된 이유",
       "source": "톱스타뉴스",
       "script_title_ja": "韓国・漢江公園の自動ラーメン調理体験",
+      "korean_hangul": null,
       "video_id": "Dn2cGngxSwo",
       "status": "published",
       "created_at": "2026-12-15T07:25:28.354578Z"
@@ -85,6 +92,7 @@
       "normalized_title": "편디족 공략 머랭롤 내놓은 cu 세븐일레븐 日 디저트 할인",
       "source": "한국일보",
       "script_title_ja": "韓国コンビニ新作メレンゲロール",
+      "korean_hangul": null,
       "video_id": "R4zMXmPPqEk",
       "status": "published",
       "created_at": "2026-12-16T07:25:52.967060Z"
@@ -96,6 +104,7 @@
       "normalized_title": "외국인 결제만 4000만건 cu k편의점 인기 제대로 누렸다",
       "source": "디지털데일리",
       "script_title_ja": "韓国コンビニCU外国人決済4000万件",
+      "korean_hangul": null,
       "video_id": "Rufcj0MdW7s",
       "status": "published",
       "created_at": "2026-12-17T07:24:39.699535Z"
@@ -107,9 +116,22 @@
       "normalized_title": "sns서 뜬 바삭 디저트 편의점서 4900원에 cu 머랭롤",
       "source": "콕스뉴스",
       "script_title_ja": "韓国コンビニSNS話題の新作スイーツ",
+      "korean_hangul": null,
       "video_id": "as90uPlZgSw",
       "status": "published",
       "created_at": "2026-12-18T07:24:15.885305Z"
+    },
+    {
+      "item_id": "647cb0a751bcad5a2d9986f2",
+      "url": "https://news.google.com/rss/articles/CBMic0FVX3lxTE1weDVtVWVnNEh1TWVXcHZuMGloaDNKSjFMSTVNWF9PNGxlTU9ELURVQVR0MzZWOFZRNEU4MW1Kc2RqenBjUFRfRUdrMkZWX0N5dkJQdGw0dUxWQko5Q1VlMFU3NDdoLXp6dTlQMXBWd0hUSFk",
+      "title": "[Weekly 편의점] CU·GS25·세븐일레븐·이마트24",
+      "normalized_title": "cu gs25 세븐일레븐 이마트24",
+      "source": "오늘경제",
+      "script_title_ja": "韓国コンビニ定番1+1習慣",
+      "korean_hangul": "원플러스원",
+      "video_id": "0pM_mRJbulY",
+      "status": "published",
+      "created_at": "2026-12-18T13:09:10.604906Z"
     }
   ]
 }
