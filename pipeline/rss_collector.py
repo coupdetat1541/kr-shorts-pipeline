@@ -55,6 +55,11 @@ CORE_JP_FEMALE_KEYWORDS: Tuple[str, ...] = (
     "두바이",
     "말차",
     "딸기",
+    "한옥카페",
+    "광장시장",
+    "망원시장",
+    "소품샵",
+    "편집샵",
 )
 
 # Tier 2: High-CTR concrete Korean everyday topics that Japanese viewers strongly love (+3.5 pts each)
@@ -85,6 +90,16 @@ HIGH_INTEREST_JP_KEYWORDS: Tuple[str, ...] = CORE_JP_FEMALE_KEYWORDS + (
     "찜질방",
     "기후동행카드",
     "외국인",
+    "전통시장",
+    "북촌",
+    "서촌",
+    "익선동",
+    "문구",
+    "다이어리",
+    "호캉스",
+    "무신사",
+    "피부과",
+    "전시회",
 )
 
 # Supporting cultural / manner / trend keywords (+1.5 pts each)
