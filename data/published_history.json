@@ -132,6 +132,18 @@
       "video_id": "0pM_mRJbulY",
       "status": "published",
       "created_at": "2026-12-18T13:09:10.604906Z"
+    },
+    {
+      "item_id": "hoppang-2026-12-20",
+      "url": "manual-preview:hoppang-2026-12-20",
+      "title": "[Weekly 편의점] CU·GS25·세븐일레븐·이마트24 겨울 호빵",
+      "normalized_title": "cu gs25 세븐일레븐 이마트24 겨울 호빵",
+      "source": "preview-upload",
+      "script_title_ja": "韓国コンビニ冬の定番ホッパン",
+      "korean_hangul": "호빵",
+      "video_id": "hjG6Vg2pbMw",
+      "status": "published",
+      "created_at": "2026-12-18T13:04:55.014959Z"
     }
   ]
 }
