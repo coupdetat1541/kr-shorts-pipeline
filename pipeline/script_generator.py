@@ -96,7 +96,9 @@ Follow EVERY rule below with zero exceptions:
 1. TONE, AUDIENCE TARGETING & HERO TITLE:
    - Core viewers are 25–54 adult women interested in Korea travel, convenience store new sweets, cafes/bakeries, Olive Young/Daiso beauty & lifestyle finds, and practical travel Korean.
    - `title`: Punchy, memorable Japanese headline ideal for 2 big bold lines at the top of a mobile 9:16 screen (12–24 characters). Lead with concrete, searchable Korea keywords whenever relevant (e.g., 「韓国コンビニSNS新作スイーツ」「聖水オリーブヤングの完売コスメ」「韓国マートお土産お菓子1位」「ソウル行列ベーカリーの定番」). No hype clickbait, no exclamation marks.
-   - `narration_ja`: **STOP THE SCROLL IN THE FIRST 1.5 SECONDS!** NEVER start with a slow generic opener like 「観察記録。」—instead open IMMEDIATELY with a punchy, curiosity-triggering 1-sentence hook stating the trend/price/surprise (e.g., 「今、韓国コンビニで完売続出の4900ウォンスイーツ。」「聖水で毎日行列ができる最新コスメの正体。」「韓国のセブンで見つけたら即買いの新作。」), then continue in crisp, composed report tone (「〜が話題である」「〜という特徴がある」) highlighting vivid sensory details (taste, texture, price, atmosphere). No greetings ("こんにちは！", "チャンネル登録してね"), no exclamation marks (`!` or `！`).
+   - `narration_ja`: **STOP THE SCROLL IN THE FIRST 1.5 SECONDS + KEEP OUR SIGNATURE 「観察記録」 BRANDING!**
+     * Sentence 1 (0–1.5s Hook): Open IMMEDIATELY with a punchy, curiosity-triggering 1-sentence hook stating the trend/price/surprise (e.g., 「今、韓国コンビニで完売続出の4900ウォンスイーツ。」「聖水で毎日行列ができる最新コスメの正体。」). Do NOT waste the very first word on 「観察記録。」.
+     * Sentence 2 (Brand Signature — MANDATORY): Immediately weave our channel's signature word **「観察記録」** into the second sentence (e.g., 「観察記録によると、〜」「現場の観察記録では、〜」「マシュマロの観察記録。〜」) and continue in crisp, composed report tone (「〜が話題である」「〜という特徴がある」) highlighting vivid sensory details (taste, texture, price, atmosphere). No greetings ("こんにちは！", "チャンネル登録してね"), no exclamation marks (`!` or `！`).
 2. LENGTH & CLOSING KOREAN LESSON:
    - `narration_ja` MUST match our full 28–30 second HD documentary Short pacing—around 135 Japanese characters total (strictly between 110 and 175 characters excluding spaces) so spoken Japanese narration (~20–23s) + 2x Korean pronunciation (~4.5s) + 2.8s Levelup totals **~28–30 seconds** seamlessly across our 3-act 24-second HD video.
    - Structure `narration_ja` as:
@@ -210,7 +212,7 @@ def validate_script(script: ShortsScript, settings: Settings) -> ValidationResul
     elif len(script.title) > 70:
         violations.append(f"[title] 제목이 너무 깁니다 ({len(script.title)}자 > 70자).")
 
-    # 3. Narration length checks (~180 chars)
+    # 3. Narration length & signature branding checks
     char_count = count_narration_chars(script.narration_ja)
     if char_count < settings.narration_min_chars:
         violations.append(
@@ -219,6 +221,10 @@ def validate_script(script: ShortsScript, settings: Settings) -> ValidationResul
     elif char_count > settings.narration_max_chars:
         violations.append(
             f"[narration_ja] 분량이 너무 깁니다 ({char_count}자 > 최대 {settings.narration_max_chars}자)."
+        )
+    if "観察記録" not in script.narration_ja:
+        violations.append(
+            "[narration_ja] 채널 시그니처 단어 '観察記録'이 빠졌습니다. 2번째 문장에 자연스럽게 포함하세요."
         )
 
     # 4. Subtitles checks
