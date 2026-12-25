@@ -228,6 +228,42 @@
       "video_id": "_vBgYI_6LnU",
       "status": "published",
       "created_at": "2026-12-25T07:24:06.858861Z"
+    },
+    {
+      "item_id": "7f2e386f876febeebc7cfd07",
+      "url": "https://news.google.com/rss/articles/CBMiUkFVX3lxTE9KNVdzX0VpdmF6czZxZTdkWTljYlk0Y0szQ3F4TkxuQVk2MVVFb2R2UnlCNE5CdkV5UDVrRlVwY1J6OVowMG9IQnVHM2JQMmpnNVHSAVNBVV95cUxNaEJtanZHWExlN1B4OWR4YkI2RmtQMHg2bXNWZ3Jzb05JcE5Dc2hmM2dDLW9PSjFQYWcwTzhibHpncHhVdXBCZFFGUDJQNUVFenRRRQ",
+      "title": "“내 돈 내고 먹겠다는데!” 교수도 키오스크 못 쓴다…‘손 덜덜’ 눈치 보는 요즘 어르신들",
+      "normalized_title": "내 돈 내고 먹겠다는데 교수도 키오스크 못 쓴다 손 덜덜 눈치 보는 요즘 어르신들",
+      "source": "서울경제",
+      "script_title_ja": "韓国キオスクの前で感じる無言の圧",
+      "korean_hangul": "눈치 보다",
+      "video_id": "jrIDv1h_Eeo",
+      "status": "published",
+      "created_at": "2026-12-25T13:47:20.015388Z"
+    },
+    {
+      "item_id": "0474aad5ba6baf40bc783221",
+      "url": "https://news.google.com/rss/articles/CBMidkFVX3lxTFBJWE5sR2NTUVNCcklqa2FTLTBoLTZPbzYyZHQ4ZXY2TjFjM2hZMjNjdmFZaUplU1psQy1mNlNJR2lSM0I0QUxvMTJ1Z0hQRGFXMlRHbDF4ZjJQQmpKNWJjNEFQTUk2RnJZWEFXa0ZKZTZIRmJRNnfSAWZBVV95cUxPYk03dDVYZG1ieElNeXYzeVpSblhtak5HY0dPaXcxRjh5SkhPc1RMMmpmODFzWmxFQUFUSloxQnBtN1hHN3ZjSXRQVF9TVnBmUnRCNUh1RzNLZHJoa0tFVEZJWlppYnc",
+      "title": "제대로 익지 않은 공짜 김치… 이제 반찬에도 제값 치를 때[이용재의 식사의 窓]",
+      "normalized_title": "제대로 익지 않은 공짜 김치 이제 반찬에도 제값 치를 때",
+      "source": "동아일보",
+      "script_title_ja": "韓国の無料おかずに起きている変化",
+      "korean_hangul": "반찬",
+      "video_id": "sN4bs--Eri8",
+      "status": "published",
+      "created_at": "2026-12-25T13:55:09.951139Z"
+    },
+    {
+      "item_id": "d1c467e25743dfc2d6390d3e",
+      "url": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE1hMHhtT0JQMGwxSjQ2aUhXQUthV1ZNOHdLT0F1cXFyQm9vb1R4aVhrendvTDc5LU1UbkpKU1lSQVVfUVl4V2dHTlVMSks4cU9wdGxQSl9SZW9qWHM",
+      "title": "‘얼죽아’에서 ‘얼죽티’로…젊어진 차 문화 [이슈픽]",
+      "normalized_title": "얼죽아 에서 얼죽티 로 젊어진 차 문화",
+      "source": "KBS 뉴스",
+      "script_title_ja": "氷点下の韓国でなぜ冷たい紅茶を頼むのか",
+      "korean_hangul": "얼죽티",
+      "video_id": "1ciufHqG6bo",
+      "status": "published",
+      "created_at": "2026-12-25T14:03:38.794763Z"
     }
   ]
 }

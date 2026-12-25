@@ -263,6 +263,17 @@ BLOCKED_KEYWORDS: Tuple[str, ...] = (
     "만건",
     "억건",
     "점포 수",
+    "공정위",
+    "공정거래",
+    "독점",
+    "과징금",
+    "지분",
+    "인수합병",
+    "경영권",
+    "주주",
+    "배당",
+    "자활센터",
+    "사업단",
 )
 
 # Institutional / local-PR source names to skip automatically
