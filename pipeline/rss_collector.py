@@ -274,6 +274,15 @@ BLOCKED_KEYWORDS: Tuple[str, ...] = (
     "배당",
     "자활센터",
     "사업단",
+    "복합시설",
+    "업무시설",
+    "재탄생",
+    "지구단위",
+    "재개발",
+    "착공",
+    "준공",
+    "분양",
+    "일대",
 )
 
 # Institutional / local-PR source names to skip automatically

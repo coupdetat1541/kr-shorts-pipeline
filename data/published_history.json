@@ -264,6 +264,18 @@
       "video_id": "1ciufHqG6bo",
       "status": "published",
       "created_at": "2026-12-25T14:03:38.794763Z"
+    },
+    {
+      "item_id": "e14e6f582c0b21a46bfeab93",
+      "url": "https://news.google.com/rss/articles/CBMiVEFVX3lxTFBOaUJ1ZGZUNUV5SHVFemhrMlRpMTA1eWduV1RSXzA4dzZjOS10MmUza2VNQ3VsMmhCbkoyZmNGLUtPY2xybzZZLUUycnBWXzZoWTdzMg",
+      "title": "공장 떠난 성수동에 IT·문화시설⋯자동차 정비공장 부지 개발",
+      "normalized_title": "공장 떠난 성수동에 it 문화시설 자동차 정비공장 부지 개발",
+      "source": "이투데이",
+      "script_title_ja": "聖水洞の修理工場で入口に迷う理由",
+      "korean_hangul": "입구",
+      "video_id": "CsCCKfDFaXk",
+      "status": "published",
+      "created_at": "2026-12-25T14:16:20.076227Z"
     }
   ]
 }
