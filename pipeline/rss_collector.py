@@ -18,48 +18,74 @@ from pipeline.models import NewsItem
 
 logger = logging.getLogger(__name__)
 
-# Super-boost Tier 1: Proven 25-54 Japanese female viewer magnets (+5.5 pts each)
-# (Convenience store new sweets, Olive Young/Daiso beauty, Seongsu/Anguk/Hannam cafes, bakery, mart snacks)
+# Super-boost Tier 1: Lived-in Korean everyday empathy, unspoken rules, quirks & relatable daily scenes (+5.0 pts each)
 CORE_JP_FEMALE_KEYWORDS: Tuple[str, ...] = (
+    # Real-life daily quirks, manners & unspoken rules (highest empathy!)
+    "혼밥",
+    "카공",
+    "자리맡기",
+    "셀프바",
+    "1인1메뉴",
+    "얼죽아",
+    "키오스크",
+    "무인매장",
+    "웨이팅",
+    "브레이크타임",
+    "노키즈존",
+    "빨리빨리",
+    "배달비",
+    "새벽배송",
+    "임산부석",
+    "지하철",
+    "버스",
+    "눈치",
+    "매너",
+    "에티켓",
+    "분리수거",
+    "온돌",
+    "난방",
+    "현금없는",
+    "반찬",
+    "리필",
+    "찜질방",
+    "인생네컷",
+    # Local hotspots & relatable everyday places (balanced, non-PR)
+    "한옥카페",
+    "광장시장",
+    "망원시장",
+    "성수",
+    "안국",
+    "올리브영",
+    "다이소",
     "편의점",
     "CU",
     "GS25",
     "세븐일레븐",
-    "신상",
-    "디저트",
-    "꿀조합",
-    "품절",
-    "올리브영",
-    "다이소",
-    "K뷰티",
-    "K-뷰티",
-    "화장품",
-    "스킨케어",
-    "마스크팩",
-    "꿀템",
-    "성수",
-    "더현대",
-    "안국",
-    "한남",
-    "팝업",
     "카페",
     "베이커리",
-    "빵지순례",
-    "성심당",
-    "케이크",
-    "브런치",
-    "과자",
-    "기념품",
-    "마트",
-    "한강라면",
-    "두바이",
-    "말차",
-    "딸기",
-    "한옥카페",
-    "광장시장",
-    "망원시장",
     "소품샵",
     "편집샵",
+)
+
+# Corporate PR / promotional press-release buzzwords: penalized so ads lose to genuine lived-in empathy stories
+PR_HYPE_PENALTY_KEYWORDS: Tuple[str, ...] = (
+    "출시",
+    "선보여",
+    "공략",
+    "프로모션",
+    "기획전",
+    "콜라보",
+    "흥행",
+    "대박",
+    "역대급",
+    "돌파",
+    "판매량",
+    "매출",
+    "점유율",
+    "캠페인",
+    "할인전",
+    "특가",
+    "성지",
 )
 
 # Tier 2: High-CTR concrete Korean everyday topics that Japanese viewers strongly love (+3.5 pts each)
@@ -302,6 +328,154 @@ def _match_keywords(text: str, keywords: Sequence[str]) -> List[str]:
     return [kw for kw in keywords if kw.lower() in lowered]
 
 
+# Convenience-store brand/noun synonyms: counted as AT MOST 1 core keyword hit so headlines like
+# "CU·GS25·세븐일레븐 편의점" cannot stack 4x core bonuses and drown out cafes/Olive Young/Seongsu/markets.
+_CONVENIENCE_SYNONYMS: Tuple[str, ...] = (
+    "편의점",
+    "cu",
+    "gs25",
+    "세븐일레븐",
+    "이마트24",
+)
+
+# Theme buckets for daily Shorts rotation (prevents back-to-back convenience-store streaks)
+THEME_BUCKETS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    (
+        "convenience_store",
+        ("편의점", "cu", "gs25", "세븐일레븐", "이마트24", "호빵", "삼각김밥", "도시락", "コンビニ"),
+    ),
+    (
+        "beauty_shopping",
+        (
+            "올리브영",
+            "다이소",
+            "k뷰티",
+            "k-뷰티",
+            "화장품",
+            "스킨케어",
+            "마스크팩",
+            "무신사",
+            "피부과",
+            "소품샵",
+            "편집샵",
+            "문구",
+            "다이어리",
+            "オリーブヤング",
+            "ダイソー",
+        ),
+    ),
+    (
+        "hotspot_popup",
+        (
+            "성수",
+            "더현대",
+            "안국",
+            "한남",
+            "북촌",
+            "서촌",
+            "익선동",
+            "팝업",
+            "전시회",
+            "호캉스",
+            "聖水",
+            "安国",
+            "漢南",
+        ),
+    ),
+    (
+        "cafe_bakery",
+        (
+            "카페",
+            "한옥카페",
+            "베이커리",
+            "빵지순례",
+            "성심당",
+            "브런치",
+            "아아",
+            "아이스아메리카노",
+            "얼죽아",
+            "카공",
+            "케이크",
+            "말차",
+            "두바이",
+            "カフェ",
+            "ベーカリー",
+        ),
+    ),
+    (
+        "market_streetfood",
+        (
+            "광장시장",
+            "망원시장",
+            "전통시장",
+            "붕어빵",
+            "호떡",
+            "떡볶이",
+            "김밥",
+            "치킨",
+            "혼밥",
+            "반찬",
+            "셀프바",
+            "시장",
+            "屋台",
+            "市場",
+        ),
+    ),
+    (
+        "daily_culture",
+        (
+            "배달",
+            "새벽배송",
+            "키오스크",
+            "무인",
+            "인생네컷",
+            "네컷사진",
+            "지하철",
+            "찜질방",
+            "기후동행카드",
+            "웨이팅",
+            "줄서기",
+            "한강라면",
+            "마트",
+            "과자",
+            "기념품",
+            "早朝配送",
+            "漢江",
+        ),
+    ),
+)
+
+# Specific recurring food/item tokens that should not repeat within 7 episodes
+_REPEATABLE_ITEM_TOKENS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("meringue_roll", ("머랭롤", "머랭", "メレンゲ")),
+    ("hoppang", ("호빵", "ホッパン")),
+    ("strawberry", ("딸기", "苺", "いちご")),
+    ("dubai_choco", ("두바이", "ドバイ")),
+    ("matcha", ("말차", "抹茶")),
+    ("bungeoppang", ("붕어빵", "プンオパン")),
+    ("hotteok", ("호떡", "ホットク")),
+    ("hangang_ramen", ("한강라면", "漢江ラーメン", "自動ラーメン")),
+)
+
+
+def classify_topic_theme(text: str) -> str:
+    """Classify a Korean or Japanese headline/summary into one of 6 Shorts theme buckets."""
+    lowered = (text or "").lower()
+    for bucket_name, keywords in THEME_BUCKETS:
+        if any(kw in lowered for kw in keywords):
+            return bucket_name
+    return "daily_culture"
+
+
+def _extract_item_tokens(text: str) -> List[str]:
+    lowered = (text or "").lower()
+    found: List[str] = []
+    for token_id, hints in _REPEATABLE_ITEM_TOKENS:
+        if any(h in lowered for h in hints):
+            found.append(token_id)
+    return found
+
+
 def score_news_item(
     title: str,
     summary: str,
@@ -314,13 +488,26 @@ def score_news_item(
     now = now or datetime.now(timezone.utc)
     score = 0.0
 
-    # Tiered keyword relevance: super-boost 25-54 JP female core magnets (convenience store/cafe/Olive Young/Daiso/bakery)
+    # Tiered keyword relevance: collapse convenience-store brand synonyms into a single hit
+    # so "CU·GS25·세븐일레븐 편의점" does not unfairly dominate cafes/beauty/hotspots/markets.
     core_set = {kw.lower() for kw in CORE_JP_FEMALE_KEYWORDS}
     high_set = {kw.lower() for kw in HIGH_INTEREST_JP_KEYWORDS}
-    core_hits = [kw for kw in matched_keywords if kw.lower() in core_set]
+    conv_set = set(_CONVENIENCE_SYNONYMS)
+
+    core_hits: List[str] = []
+    conv_counted = False
+    for kw in matched_keywords:
+        kl = kw.lower()
+        if kl in core_set:
+            if kl in conv_set:
+                if conv_counted:
+                    continue
+                conv_counted = True
+            core_hits.append(kw)
+
     tier2_hits = [kw for kw in matched_keywords if kw.lower() in high_set and kw.lower() not in core_set]
     support_hits = [kw for kw in matched_keywords if kw.lower() not in high_set]
-    score += min(len(core_hits), 4) * 5.5
+    score += min(len(core_hits), 3) * 5.0
     score += min(len(tier2_hits), 3) * 3.5
     score += min(len(support_hits), 4) * 1.5
 
@@ -346,6 +533,12 @@ def score_news_item(
         score += 1.5
     if len(summary) >= 40:
         score += 1.5
+
+    # Anti-PR penalty: down-rank corporate product-launch press releases so lived-in empathy topics win
+    combined_lower = f"{title} {summary}".lower()
+    pr_hits = sum(1 for kw in PR_HYPE_PENALTY_KEYWORDS if kw in combined_lower)
+    if pr_hits > 0:
+        score -= min(pr_hits, 3) * 6.0
 
     return round(score, 2)
 
@@ -456,6 +649,7 @@ class RSSCollector:
                 all_items.extend(self.parse_feed_content(xml_text, feed_url=url))
 
         deduped = self.history_store.filter_new_items(all_items)
+        deduped = self._apply_theme_rotation_penalties(deduped)
         deduped.sort(
             key=lambda item: (
                 item.score,
@@ -464,6 +658,54 @@ class RSSCollector:
             reverse=True,
         )
         return deduped
+
+    def _apply_theme_rotation_penalties(self, items: List[NewsItem]) -> List[NewsItem]:
+        """Penalize overused recent themes and recurring food items so daily Shorts rotate cleanly."""
+        recent_published = [r for r in self.history_store.records if r.status != "failed"]
+        if not recent_published:
+            return items
+
+        last_5 = recent_published[-5:]
+        last_7 = recent_published[-7:]
+
+        recent_themes = [
+            classify_topic_theme(f"{rec.title} {rec.script_title_ja}") for rec in last_5
+        ]
+        recent_item_tokens: set[str] = set()
+        for rec in last_7:
+            recent_item_tokens.update(_extract_item_tokens(f"{rec.title} {rec.script_title_ja}"))
+
+        adjusted: List[NewsItem] = []
+        for item in items:
+            text = f"{item.title} {item.summary}"
+            theme = classify_topic_theme(text)
+            penalty = 0.0
+
+            # Strong cooldown if same theme appeared in the last 1-2 videos
+            if theme in recent_themes[-2:]:
+                penalty += 18.0
+            elif theme in recent_themes[-4:-2]:
+                penalty += 9.0
+
+            # Additional saturation penalty if a theme dominated the last 5 videos
+            count_in_5 = recent_themes.count(theme)
+            if count_in_5 > 0:
+                penalty += count_in_5 * 5.0
+
+            # Penalize repeating the exact same food/dessert item within 7 episodes (e.g., 머랭롤)
+            item_tokens = _extract_item_tokens(text)
+            if any(tok in recent_item_tokens for tok in item_tokens):
+                penalty += 15.0
+
+            if penalty > 0.0:
+                new_score = round(item.score - penalty, 2)
+                adjusted.append(item.model_copy(update={"score": new_score}))
+            else:
+                adjusted.append(item)
+
+        if recent_themes:
+            logger.info("Recent Shorts themes (last %d): %s", len(recent_themes), recent_themes)
+        return adjusted
 
     def select_best_topic(self, feed_urls: Optional[Iterable[str]] = None) -> NewsItem:
         """Select the single highest-scoring unused topic for today's Short."""

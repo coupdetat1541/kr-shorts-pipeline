@@ -339,3 +339,62 @@ def test_script_generator_raises_after_max_retries() -> None:
 
     assert len(fake_client.interactions.calls) == 2
     assert any("일본 비교/언급 금지 규칙 위반" in v for v in exc_info.value.violations)
+
+
+def test_rss_theme_rotation_prevents_convenience_store_monopoly(tmp_path: Path) -> None:
+    from pipeline.rss_collector import RSSCollector, classify_topic_theme, score_news_item
+
+    # 1. Convenience-store synonym stacking must collapse to 1 core hit
+    now = datetime.now(timezone.utc)
+    conv_score = score_news_item(
+        "CU·GS25·세븐일레븐 편의점 겨울 신상 출시",
+        "편의점 3사가 겨울 디저트를 선보인다.",
+        now,
+        ["편의점", "CU", "GS25", "세븐일레븐", "신상", "디저트"],
+        now=now,
+    )
+    cafe_score = score_news_item(
+        "안국 한옥카페 겨울 베이커리 디저트 인기",
+        "안국동 한옥카페와 베이커리가 여행객 사이에서 인기다.",
+        now,
+        ["안국", "한옥카페", "베이커리", "디저트"],
+        now=now,
+    )
+    assert cafe_score >= conv_score - 2.0
+
+    # 2. Recent convenience-store history must strongly penalize another convenience-store topic
+    store = HistoryStore(tmp_path / "history.json")
+    store.record_published(
+        NewsItem(
+            item_id="prev-conv-1",
+            title="CU 편의점 겨울 딸기 머랭롤 출시",
+            url="https://example.com/prev1",
+            source="테스트",
+        ),
+        script_title_ja="韓国コンビニ冬の苺メレンゲロール",
+        korean_hangul="한정판",
+    )
+    collector = RSSCollector(Settings(history_file=tmp_path / "history.json"), history_store=store)
+    candidates = [
+        NewsItem(
+            item_id="cand-conv",
+            title="GS25 편의점 신상 머랭롤 디저트 인기",
+            summary="편의점 겨울 신상 머랭롤 출시",
+            url="https://example.com/c1",
+            source="뉴스1",
+            score=26.0,
+        ),
+        NewsItem(
+            item_id="cand-hotspot",
+            title="성수동 팝업스토어와 안국 한옥카페 웨이팅 열풍",
+            summary="성수 팝업과 한옥카페가 인기다.",
+            url="https://example.com/c2",
+            source="뉴스2",
+            score=20.0,
+        ),
+    ]
+    ranked = collector._apply_theme_rotation_penalties(candidates)
+    ranked.sort(key=lambda x: x.score, reverse=True)
+    assert classify_topic_theme(ranked[0].title) == "hotspot_popup"
+    assert ranked[0].item_id == "cand-hotspot"
+    assert ranked[1].score < ranked[0].score
