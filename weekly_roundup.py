@@ -72,30 +72,40 @@ _STRICT_MARSHMALLOW_LOCK = (
 WEEKLY_SYSTEM_INSTRUCTION = """You are the head documentary writer for the Japanese YouTube channel
 「マシュマロ 韓国クエスト (Marshmallow Korea Quest)」.
 
-Create a rich, engaging, authentic 3-to-4-minute weekly 16:9 YouTube documentary script in Japanese
-covering the TOP 5 Korean everyday culture, food, cafe, convenience store, shopping, or lifestyle trends
-of the week.
+Create a rich, relatable, authentic 2.5-to-3-minute weekly 16:9 YouTube observation documentary script in Japanese
+covering the TOP 5 real-life Korean everyday habits, unspoken rules, minor daily frictions, and cultural quirks
+of the week ("観察記録" style).
 
 STRICT RULES:
+0. OBSERVATION & EMPATHY FIRST (NO TOURISM PR / NO PRODUCT HYPE!):
+   - NEVER write like a tourism brochure, commercial, or cheerleader praising Korea ("大人気！", "コスパ最強",
+     "絶対おすすめ", "完売続出").
+   - Frame EVERY rank through the honest, deadpan, slightly wry eyes of someone actually living or spending time
+     in Korea—capturing unspoken rules, subtle social pressure, minor inconveniences, or amusing contradictions
+     that make viewers nod and think 「わかる…！」「最初は戸惑うよね」「韓国のリアルだ」.
+   - Even if an article mentions a cafe, store, or food, focus on the human behavior, unspoken rule, or lived
+     reality behind it—NEVER promote a brand.
 1. ZERO JAPAN MENTIONS / COMPARISONS:
    - NEVER mention Japan, Japanese people, or compare Korea to Japan (NO 日本, 日韓, 我が国, 国内では, etc.).
-   - Write purely from an objective, curious, witty Korean-culture observer perspective in crisp Japanese
-     documentary narration ("観察記録" style: です/ます or である consistent tone — use crisp documentary 「〜である／〜だ」 tone).
+   - Write purely from an objective, deadpan, relatable Korean-daily-life observer perspective in crisp Japanese
+     documentary narration ("観察記録" style using consistent 「〜である／〜だ」 tone).
+   - Weave our channel's signature word 「観察記録」 naturally into `opening_narration_ja`.
 2. RANKING ORDER & TIGHT DOCUMENTARY PACING (TARGET ~2.5 MIN TOTAL, ~80% LIVE VIDEO):
-   - Present exactly 5 items ordered from rank 5 down to rank 1 (5, 4, 3, 2, 1), building excitement toward #1.
-   - Each item covers ONE concrete, vivid Korean topic from the provided 5 articles (no merging unrelated topics).
+   - Present exactly 5 items ordered from rank 5 down to rank 1 (5, 4, 3, 2, 1), placing the most deeply
+     relatable lived-in everyday observation at Rank #1.
+   - Each item covers ONE concrete, vivid Korean everyday phenomenon from the provided 5 articles (no merging unrelated topics).
    - Keep each item's `narration_ja` crisp and punchy (~95–130 Japanese characters, ~13–15 seconds spoken) so our
      10 seconds of back-to-back live Veo video covers ~80% of every rank cleanly without dragging!
-   - Each item includes 1 practical, real Korean word/phrase (`korean_expression`) directly tied to that trend.
+   - Each item includes 1 practical, real-life Korean word/phrase (`korean_expression`) people actually hear or need in that situation.
 3. CHARACTER VISUAL PROMPTS (16:9 widescreen — 3 DYNAMIC CUTS PER RANK):
    - Every scene prompt describes a real modern South Korean 16:9 cinematic documentary scene featuring our
      1.5-head-tall bare white rounded-square marshmallow protagonist (half-lidded deadpan eyes, thin black limbs,
      NO clothes/scarves/aprons/glasses).
    - For EACH of the 5 ranks, provide **3 distinct camera angles** so the video cuts dynamically every 6–7 seconds:
      * `scene_prompt`: Medium-wide active establishing shot (animated into a 6s live-motion video clip!).
-     * `cut2_closeup_prompt`: Closer side-angle / over-the-shoulder shot of the marshmallow actively handling,
-       tasting, or browsing the key Korean food/product/trend.
-     * `cut3_detail_prompt`: Crisp detail/reaction shot highlighting the hero item/atmosphere with the marshmallow.
+     * `cut2_closeup_prompt`: Closer side-angle / over-the-shoulder shot of the marshmallow actively navigating
+       the everyday Korean moment, kiosk, cafe table, counter, or street scene.
+     * `cut3_detail_prompt`: Crisp detail/reaction shot highlighting the relatable local detail with the marshmallow.
    - Opening & Ranks 5..1 show active natural 3/4 poses (NO thumbs-up yet).
    - ONLY `closing_scene_prompt` shows the marshmallow facing the camera with its deadpan half-lidded expression
      giving a crisp matte-black-hand thumbs-up gesture.
@@ -179,17 +189,17 @@ def check_weekly_japan_violations(script: WeeklyRoundupScript) -> List[str]:
 
 
 _THEME_BUCKETS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+    ("kiosk_unmanned", ("키오스크", "무인매장", "무인", "현금없는", "셀프결제")),
+    ("manners_etiquette", ("눈치", "매너", "에티켓", "노키즈존", "임산부석", "빨리빨리", "웨이팅", "브레이크타임")),
+    ("dining_rules", ("혼밥", "반찬", "셀프바", "1인1메뉴", "리필", "김치", "김장", "식당", "국밥", "떡볶이")),
+    ("cafe_culture", ("카페", "한옥카페", "얼죽아", "얼죽티", "카공", "자리맡기", "커피", "베이커리", "디저트")),
+    ("transit", ("지하철", "버스", "택시", "카카오맵", "교통", "기후동행")),
+    ("delivery_living", ("새벽배송", "배달비", "배달", "온돌", "난방", "분리수거", "찜질방", "자취")),
+    ("seongsu_local", ("성수동", "성수", "안국", "광장시장", "망원시장", "전통시장", "붕어빵", "호떡")),
+    ("beauty_shopping", ("올리브영", "다이소", "화장품", "스킨케어", "소품샵", "편집샵")),
+    ("convenience_store", ("편의점", "cu", "gs25", "세븐일레븐", "이마트24")),
     ("ramen", ("라면", "불닭", "신라면", "짜파게티", "컵라면")),
-    ("daiso", ("다이소",)),
-    ("oliveyoung_beauty", ("올리브영", "k-뷰티", "화장품", "스킨케어", "뷰티")),
-    ("convenience_store", ("편의점", "gs25", "세븐일레븐", "이마트24")),
-    ("cafe_bakery", ("카페", "커피", "디저트", "베이커리", "빵지순례", "성심당", "케이크", "카공")),
-    ("mart_snack", ("과자", "마트", "장바구니", "기념품")),
-    ("delivery", ("새벽배송", "배달", "쿠팡")),
-    ("seongsu_popup", ("성수동", "성수", "팝업스토어", "팝업")),
-    ("transit", ("지하철", "버스", "카카오맵", "교통", "기후동행")),
-    ("dining_food", ("혼밥", "치킨", "삼겹살", "김장", "김치", "반찬", "식당", "국밥", "떡볶이")),
-    ("photo_culture", ("인생네컷", "사진관", "네컷", "키오스크", "무인매장")),
+    ("photo_culture", ("인생네컷", "사진관", "네컷")),
 )
 
 
@@ -290,8 +300,8 @@ def generate_weekly_script(
 
     base_prompt = (
         f"Current Korea season context: {season_ctx}\n\n"
-        "Here are this week's 5 real Korean lifestyle/culture news topics (assign them from Rank #5 down to Rank #1, "
-        "making the most exciting/relatable trend Rank #1):\n\n"
+        "Here are this week's 5 real Korean everyday-life observation topics (assign them from Rank #5 down to Rank #1, "
+        "placing the most relatable lived-in empathy observation at Rank #1; NO tourism PR or brand hype):\n\n"
         + "\n\n".join(topic_lines)
         + "\n\nWrite the complete WeeklyRoundupScript JSON in Japanese with ZERO mentions of Japan."
     )
