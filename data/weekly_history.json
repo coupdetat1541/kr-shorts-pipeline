@@ -240,6 +240,66 @@
       "video_id": "mj9T0yjRRws",
       "status": "published",
       "created_at": "2026-12-20T08:00:59.367422Z"
+    },
+    {
+      "item_id": "0474aad5ba6baf40bc783221",
+      "url": "https://news.google.com/rss/articles/CBMidkFVX3lxTFBJWE5sR2NTUVNCcklqa2FTLTBoLTZPbzYyZHQ4ZXY2TjFjM2hZMjNjdmFZaUplU1psQy1mNlNJR2lSM0I0QUxvMTJ1Z0hQRGFXMlRHbDF4ZjJQQmpKNWJjNEFQTUk2RnJZWEFXa0ZKZTZIRmJRNnfSAWZBVV95cUxPYk03dDVYZG1ieElNeXYzeVpSblhtak5HY0dPaXcxRjh5SkhPc1RMMmpmODFzWmxFQUFUSloxQnBtN1hHN3ZjSXRQVF9TVnBmUnRCNUh1RzNLZHJoa0tFVEZJWlppYnc",
+      "title": "제대로 익지 않은 공짜 김치… 이제 반찬에도 제값 치를 때[이용재의 식사의 窓]",
+      "normalized_title": "제대로 익지 않은 공짜 김치 이제 반찬에도 제값 치를 때",
+      "source": "동아일보",
+      "script_title_ja": "【韓国の日常】真冬のアイス飲料と無料キムチの本音…今週の観察記録TOP5",
+      "korean_hangul": null,
+      "video_id": "BE_4MZq3WVI",
+      "status": "published",
+      "created_at": "2026-12-27T07:58:24.366692Z"
+    },
+    {
+      "item_id": "d1c467e25743dfc2d6390d3e",
+      "url": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE1hMHhtT0JQMGwxSjQ2aUhXQUthV1ZNOHdLT0F1cXFyQm9vb1R4aVhrendvTDc5LU1UbkpKU1lSQVVfUVl4V2dHTlVMSks4cU9wdGxQSl9SZW9qWHM",
+      "title": "‘얼죽아’에서 ‘얼죽티’로…젊어진 차 문화 [이슈픽]",
+      "normalized_title": "얼죽아 에서 얼죽티 로 젊어진 차 문화",
+      "source": "KBS 뉴스",
+      "script_title_ja": "【韓国の日常】真冬のアイス飲料と無料キムチの本音…今週の観察記録TOP5",
+      "korean_hangul": null,
+      "video_id": "BE_4MZq3WVI",
+      "status": "published",
+      "created_at": "2026-12-27T07:58:24.367427Z"
+    },
+    {
+      "item_id": "15ea231c2c160ed5ed383a7c",
+      "url": "https://news.google.com/rss/articles/CBMia0FVX3lxTE9uekg0Q2ZHeU54UHhEbGRBLV9aWW9WVjRhRGpTYUNENTdGQ2lIamRia1FNZTllc1V3VGNFdEVISjV3d1dXUmJRTTRQcnRHY1lmNGVPTDR2Nk93VTlrRVZ6SGEzVDlqTHJFWUJn",
+      "title": "[포커스] 기사도 소비자도 싫다는 새벽배송 규제, 누구를 위한 것인가",
+      "normalized_title": "기사도 소비자도 싫다는 새벽배송 규제 누구를 위한 것인가",
+      "source": "대한데일리",
+      "script_title_ja": "【韓国の日常】真冬のアイス飲料と無料キムチの本音…今週の観察記録TOP5",
+      "korean_hangul": null,
+      "video_id": "BE_4MZq3WVI",
+      "status": "published",
+      "created_at": "2026-12-27T07:58:24.367888Z"
+    },
+    {
+      "item_id": "2eb5f206b00b3c5f187356ec",
+      "url": "https://news.google.com/rss/articles/CBMiY0FVX3lxTE1ybTN4eVN1UF95czIyMDM0ejBEMXh4TWpwWkdVYjBQcmw2XzZ1ekpoeGwwUEVEdWp1LUhlWTh2UEFZM2diZzNPbWRlT29HVlN0T3NHNmZWYUROUllQejNFdEpJZw",
+      "title": "스타벅스, 경동·광장시장 노후시설 개선…전통시장 상생 지원",
+      "normalized_title": "스타벅스 경동 광장시장 노후시설 개선 전통시장 상생 지원",
+      "source": "데일리환경",
+      "script_title_ja": "【韓国の日常】真冬のアイス飲料と無料キムチの本音…今週の観察記録TOP5",
+      "korean_hangul": null,
+      "video_id": "BE_4MZq3WVI",
+      "status": "published",
+      "created_at": "2026-12-27T07:58:24.368415Z"
+    },
+    {
+      "item_id": "8347209ffc1023b60933387e",
+      "url": "https://news.google.com/rss/articles/CBMib0FVX3lxTE53N1UyRXFrNmlucFZJV2piNDY1bjMyWnY5SEpjNHlkVkNYQU9ueTlMZlRWOUNLTERyVmk5SW40azdubl80QU5ubXg2WndDSmE3aVM0dk1JcFFvcXhPdWx0WXBWX1VSUEIwcC15ck9XWQ",
+      "title": "전남광주에 공공기관 16곳 추가 이전…에너지·문화·수산 거점 육성",
+      "normalized_title": "전남광주에 공공기관 16곳 추가 이전 에너지 문화 수산 거점 육성",
+      "source": "전남일보|진일보",
+      "script_title_ja": "【韓国の日常】真冬のアイス飲料と無料キムチの本音…今週の観察記録TOP5",
+      "korean_hangul": null,
+      "video_id": "BE_4MZq3WVI",
+      "status": "published",
+      "created_at": "2026-12-27T07:58:24.368851Z"
     }
   ]
 }
