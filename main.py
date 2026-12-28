@@ -200,7 +200,15 @@ def run_pipeline(
             )
             topic = scheduled_topic
         else:
-            topic = collector.select_best_topic()
+            # Also exclude topics already covered in recent Sunday 16:9 Weekly TOP 5 episodes
+            weekly_history_path = settings.history_file.parent / "weekly_history.json"
+            if weekly_history_path.is_file() and rss_collector is None:
+                weekly_store = HistoryStore(weekly_history_path)
+                candidates = collector.collect_candidates()
+                fresh = [c for c in candidates if not weekly_store.is_duplicate(c)]
+                topic = fresh[0] if fresh else (candidates[0] if candidates else collector.select_best_topic())
+            else:
+                topic = collector.select_best_topic()
     logger.info("Selected topic: %s (source=%s, score=%.2f)", topic.title, topic.source, topic.score)
 
     recent_kr = store.recent_korean_words(limit=14)

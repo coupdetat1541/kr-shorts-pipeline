@@ -285,6 +285,8 @@ def select_five_diverse_topics(
 def generate_weekly_script(
     settings: Settings,
     topics: Sequence[NewsItem],
+    *,
+    recent_korean_words: Sequence[str] = (),
 ) -> WeeklyRoundupScript:
     """Generate a validated 5-item Japanese documentary script on Vertex AI."""
     client = create_genai_client(settings, location=settings.vertex_location)
@@ -298,11 +300,21 @@ def generate_weekly_script(
             f"Keywords: {', '.join(t.matched_keywords)}"
         )
 
+    kr_block_note = ""
+    if recent_korean_words:
+        kr_list = ", ".join(dict.fromkeys(w for w in recent_korean_words if w))
+        kr_block_note = (
+            f"\n\nDO NOT reuse any of these recently taught Korean words from daily Shorts or prior weekly videos: {kr_list}. "
+            "Choose 5 fresh, practical Korean expressions."
+        )
+
     base_prompt = (
         f"Current Korea season context: {season_ctx}\n\n"
         "Here are this week's 5 real Korean everyday-life observation topics (assign them from Rank #5 down to Rank #1, "
-        "placing the most relatable lived-in empathy observation at Rank #1; NO tourism PR or brand hype):\n\n"
+        "placing the most relatable lived-in empathy observation at Rank #1; NO tourism PR or brand hype). "
+        "Open `opening_narration_ja` immediately with a punchy 5-second curiosity hook teasing Rank #1 (no filler greetings!):\n\n"
         + "\n\n".join(topic_lines)
+        + kr_block_note
         + "\n\nWrite the complete WeeklyRoundupScript JSON in Japanese with ZERO mentions of Japan."
     )
 
@@ -892,20 +904,35 @@ def run_weekly_pipeline(
     weekly_history_path = settings.project_root / "data" / "weekly_history.json"
     weekly_store = HistoryStore(weekly_history_path)
 
-    # 1. Collect top 5 diverse weekly Korean lifestyle trends
-    logger.info("=== [Weekly 1/5] Collecting 5 diverse Korean lifestyle trends ===")
+    # 1. Collect top 5 diverse weekly Korean lifestyle observations (cross-deduped against BOTH weekly & daily Shorts history!)
+    logger.info("=== [Weekly 1/5] Collecting 5 diverse Korean lifestyle observations (excluding Shorts topics) ===")
     collector = RSSCollector(settings, history_store=weekly_store)
     candidates = collector.collect_candidates()
     if len(candidates) < 5:
         raise RuntimeError(f"주간 TOP 5를 만들 RSS 후보가 부족합니다 ({len(candidates)}건).")
-    past_tokens = _load_recent_history_tokens(weekly_history_path, max_records=30)
+    shorts_history_path = settings.history_file
+    weekly_past_tokens = _load_recent_history_tokens(weekly_history_path, max_records=30)
+    shorts_past_tokens = _load_recent_history_tokens(shorts_history_path, max_records=21)
+    past_tokens = weekly_past_tokens + shorts_past_tokens
+    logger.info(
+        "Cross-dedup active: excluding %d weekly + %d recent Shorts history titles.",
+        len(weekly_past_tokens),
+        len(shorts_past_tokens),
+    )
     top5 = select_five_diverse_topics(candidates, count=5, excluded_title_tokens=past_tokens)
     for i, item in enumerate(top5, start=1):
         logger.info("  Topic %d (score=%.1f): %s [%s]", i, item.score, item.title, item.source)
 
     # 2. Generate structured TOP 5 documentary script via Vertex gemini-4-hydrogen
     logger.info("=== [Weekly 2/5] Generating TOP 5 script via Vertex AI ===")
-    script = generate_weekly_script(settings, top5)
+    recent_kr: List[str] = []
+    if shorts_history_path.is_file():
+        try:
+            recent_kr.extend(HistoryStore(shorts_history_path).recent_korean_words(limit=14))
+        except Exception:
+            pass
+    recent_kr.extend(weekly_store.recent_korean_words(limit=10))
+    script = generate_weekly_script(settings, top5, recent_korean_words=recent_kr)
     (out_dir / "weekly_script.json").write_text(
         json.dumps(script.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
