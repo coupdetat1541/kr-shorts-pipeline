@@ -312,6 +312,18 @@
       "video_id": "z9MEkEs30EU",
       "status": "published",
       "created_at": "2026-12-28T07:23:54.394091Z"
+    },
+    {
+      "item_id": "11e5e6884d8d3ef4cd823d18",
+      "url": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE9fMTA5NEZ1Z1dRSjAwcDRyZjdwVXRLdl9UTUppbEwwR3RFc3Vnd1UwcEhMNEFsaWM4cWUzcmlnbFFrVzAtUjNFY1M0aHNJd0Q2bGl6a3NyOXNEY2Jn",
+      "title": "빙그레 '투게더' 1만원 시대…새해 벽두부터 편의점 먹거리 줄인상",
+      "normalized_title": "빙그레 투게더 1만원 시대 새해 벽두부터 편의점 먹거리 줄인상",
+      "source": "뉴스핌",
+      "script_title_ja": "韓国コンビニで値札を二度見する理由",
+      "korean_hangul": "할인",
+      "video_id": "Se47ft2eX6A",
+      "status": "published",
+      "created_at": "2026-12-29T07:23:48.849190Z"
     }
   ]
 }
